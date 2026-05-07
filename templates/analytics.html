@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NUI ENTERPRISE — Analytics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cyan:#00f5ff;--blue:#0066ff;--gold:#ffd700;--red:#ff3366;--green:#00ff88;
+    --dark:#020810;--darker:#010508;--panel:rgba(0,20,50,0.8);--border:rgba(0,245,255,0.15);
+    --glow:0 0 20px rgba(0,245,255,0.3);
+    --font-hud:'Orbitron',monospace;--font-mono:'Share Tech Mono',monospace;--font-body:'Inter',sans-serif;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--darker);color:var(--cyan);font-family:var(--font-body);min-height:100vh}
+  header{background:linear-gradient(90deg,rgba(0,20,50,.95),rgba(0,10,30,.9),rgba(0,20,50,.95));border-bottom:1px solid var(--border);padding:0 32px;height:64px;display:flex;align-items:center;justify-content:space-between;backdrop-filter:blur(12px);position:sticky;top:0;z-index:100}
+  .logo{font-family:var(--font-hud);font-size:14px;font-weight:900;letter-spacing:4px;color:var(--cyan);text-shadow:var(--glow)}
+  .logo span{color:var(--gold)}
+  nav{display:flex;gap:4px}
+  .nav-link{padding:6px 16px;font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:rgba(0,245,255,0.5);border:1px solid transparent;border-radius:2px;text-decoration:none;text-transform:uppercase;transition:all .2s}
+  .nav-link:hover,.nav-link.active{color:var(--cyan);border-color:var(--border);background:rgba(0,245,255,.05)}
+  .period-btns{display:flex;gap:4px}
+  .period-btn{padding:5px 14px;font-family:var(--font-mono);font-size:9px;letter-spacing:2px;color:rgba(0,245,255,.4);border:1px solid var(--border);border-radius:2px;background:transparent;cursor:pointer;transition:all .2s;text-transform:uppercase}
+  .period-btn.active,.period-btn:hover{color:var(--cyan);background:rgba(0,245,255,.08);box-shadow:var(--glow)}
+  main{max-width:1400px;margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:24px}
+  .grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:3px;padding:24px;backdrop-filter:blur(10px);position:relative;overflow:hidden}
+  .panel::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent);opacity:.35}
+  .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+  .pt{font-family:var(--font-hud);font-size:9px;letter-spacing:3px;color:rgba(0,245,255,.5);text-transform:uppercase}
+  .pb{font-family:var(--font-mono);font-size:9px;padding:2px 8px;border:1px solid var(--border);border-radius:1px;color:rgba(0,245,255,.4)}
+  canvas.chart-canvas{width:100%!important;display:block}
+
+  /* Insight cards */
+  .insight{padding:16px 18px;border:1px solid var(--border);border-radius:2px;background:rgba(0,245,255,.03);position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s}
+  .insight:hover{transform:translateY(-2px);box-shadow:var(--glow)}
+  .insight-accent{position:absolute;left:0;top:0;bottom:0;width:3px}
+  .insight-label{font-family:var(--font-mono);font-size:8px;letter-spacing:2px;color:rgba(0,245,255,.4);text-transform:uppercase;margin-bottom:6px}
+  .insight-value{font-family:var(--font-hud);font-size:22px;font-weight:700;color:var(--cyan);text-shadow:var(--glow)}
+  .insight-sub{font-family:var(--font-mono);font-size:8px;color:rgba(0,245,255,.3);margin-top:3px}
+
+  /* Recent gestures list */
+  .gesture-list{display:flex;flex-direction:column;gap:4px;max-height:340px;overflow-y:auto}
+  .gesture-list::-webkit-scrollbar{width:3px}
+  .gesture-list::-webkit-scrollbar-thumb{background:rgba(0,245,255,.2);border-radius:2px}
+  .gl-item{display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(0,245,255,.03);border:1px solid rgba(0,245,255,.06);border-radius:2px}
+  .gl-type{font-family:var(--font-mono);font-size:9px;color:var(--cyan);width:100px;flex-shrink:0;text-transform:uppercase}
+  .gl-conf{flex:1;height:4px;background:rgba(0,245,255,.08);border-radius:2px;overflow:hidden}
+  .gl-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,#0066ff,#00f5ff);transition:width .3s}
+  .gl-pct{font-family:var(--font-mono);font-size:8px;color:rgba(0,245,255,.5);width:28px;text-align:right;flex-shrink:0}
+  .gl-time{font-family:var(--font-mono);font-size:8px;color:rgba(0,245,255,.3);flex-shrink:0}
+
+  ::-webkit-scrollbar{width:4px;height:4px}
+  ::-webkit-scrollbar-track{background:var(--darker)}
+  ::-webkit-scrollbar-thumb{background:rgba(0,245,255,.2);border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">NUI <span>ENTERPRISE</span></div>
+  <nav>
+    <a href="/" class="nav-link">Interface</a>
+    <a href="/dashboard" class="nav-link">Dashboard</a>
+    <a href="/analytics" class="nav-link active">Analytics</a>
+  </nav>
+  <div class="period-btns">
+    <button class="period-btn active" onclick="setPeriod('1d',this)">1D</button>
+    <button class="period-btn" onclick="setPeriod('7d',this)">7D</button>
+    <button class="period-btn" onclick="setPeriod('30d',this)">30D</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Insights Row ── -->
+  <div class="grid-3" id="insights-row">
+    <div class="insight"><div class="insight-accent" style="background:var(--cyan);box-shadow:0 0 12px rgba(0,245,255,.5)"></div><div class="insight-label">Peak Gesture Period</div><div class="insight-value" id="i-peak">—</div><div class="insight-sub">HIGHEST ACTIVITY WINDOW</div></div>
+    <div class="insight"><div class="insight-accent" style="background:var(--gold);box-shadow:0 0 12px rgba(255,215,0,.5)"></div><div class="insight-label">Dominant Gesture</div><div class="insight-value gold" id="i-dom" style="font-size:14px;margin-top:4px">—</div><div class="insight-sub">MOST USED THIS PERIOD</div></div>
+    <div class="insight"><div class="insight-accent" style="background:var(--green);box-shadow:0 0 12px rgba(0,255,136,.5)"></div><div class="insight-label">Total Events</div><div class="insight-value green" id="i-total">—</div><div class="insight-sub">GESTURES + INTERACTIONS</div></div>
+  </div>
+
+  <!-- ── Charts ── -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="ph"><div class="pt">Gesture Timeline</div><div class="pb" id="g-period">7D</div></div>
+      <canvas class="chart-canvas" id="chart-gesture" height="180"></canvas>
+    </div>
+    <div class="panel">
+      <div class="ph"><div class="pt">Session Timeline</div><div class="pb" id="s-period">7D</div></div>
+      <canvas class="chart-canvas" id="chart-session" height="180"></canvas>
+    </div>
+  </div>
+
+  <!-- ── Recent Gestures + Distribution ── -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="ph"><div class="pt">Live Gesture Feed</div><div class="pb" id="feed-count">—</div></div>
+      <div class="gesture-list" id="gesture-list">
+        <div style="font-family:monospace;font-size:9px;color:rgba(0,245,255,.3);text-align:center;padding:20px">LOADING...</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><div class="pt">Gesture Distribution</div><div class="pb">PERIOD</div></div>
+      <canvas class="chart-canvas" id="chart-dist" height="280"></canvas>
+    </div>
+  </div>
+
+</main>
+
+<script>
+let currentPeriod = '7d';
+const COLORS = ['#00f5ff','#0066ff','#ffd700','#00ff88','#ff3366','#9966ff','#ff9900','#00ccff'];
+
+function setPeriod(p, btn) {
+  currentPeriod = p;
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  loadAnalytics();
+}
+
+function drawLineChart(canvasId, labels, datasets) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.clientWidth || 600, H = 180;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { t:16, r:16, b:32, l:40 };
+  const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+  const allVals = datasets.flatMap(d => d.data);
+  const maxVal = Math.max(...allVals, 1);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(0,245,255,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + ch * (1 - i/4);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l+cw, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(0,245,255,0.3)';
+    ctx.font = '8px "Share Tech Mono"';
+    ctx.fillText(Math.round(maxVal * i/4), 2, y+3);
+  }
+
+  // Labels
+  ctx.fillStyle = 'rgba(0,245,255,0.3)';
+  ctx.font = '8px "Share Tech Mono"';
+  const step = cw / Math.max(labels.length - 1, 1);
+  labels.forEach((l, i) => {
+    if (i % Math.ceil(labels.length / 6) === 0 || i === labels.length-1) {
+      ctx.fillText(String(l).slice(5), pad.l + i*step - 12, H-6);
+    }
+  });
+
+  // Lines
+  datasets.forEach((ds, di) => {
+    const color = ds.color || COLORS[di];
+    if (ds.data.length < 2) return;
+
+    // Fill
+    ctx.beginPath();
+    ds.data.forEach((v, i) => {
+      const x = pad.l + i*step, y = pad.t + ch*(1 - v/maxVal);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.lineTo(pad.l + (ds.data.length-1)*step, pad.t+ch);
+    ctx.lineTo(pad.l, pad.t+ch);
+    ctx.closePath();
+    ctx.fillStyle = color + '18';
+    ctx.fill();
+
+    // Line
+    ctx.beginPath();
+    ds.data.forEach((v, i) => {
+      const x = pad.l + i*step, y = pad.t + ch*(1 - v/maxVal);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Dots
+    ds.data.forEach((v, i) => {
+      const x = pad.l + i*step, y = pad.t + ch*(1-v/maxVal);
+      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+    });
+  });
+}
+
+function drawHBarChart(canvasId, labels, values) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.clientWidth || 400, H = 280;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0, 0, W, H);
+  if (!labels.length) return;
+
+  const max = Math.max(...values, 1);
+  const bH = Math.min(28, (H - 20) / labels.length - 6);
+  const padL = 90;
+
+  labels.forEach((l, i) => {
+    const y = 10 + i * (bH + 8);
+    const bW = ((values[i] || 0) / max) * (W - padL - 16);
+    const color = COLORS[i % COLORS.length];
+
+    // Bar bg
+    ctx.fillStyle = 'rgba(0,245,255,0.04)';
+    ctx.fillRect(padL, y, W - padL - 16, bH);
+
+    // Bar fill
+    ctx.fillStyle = color + 'cc';
+    ctx.fillRect(padL, y, bW, bH);
+
+    // Glow
+    ctx.shadowColor = color; ctx.shadowBlur = 8;
+    ctx.fillStyle = color + '44';
+    ctx.fillRect(padL, y, bW, bH);
+    ctx.shadowBlur = 0;
+
+    // Label
+    ctx.fillStyle = 'rgba(0,245,255,0.5)';
+    ctx.font = '9px "Share Tech Mono"';
+    ctx.fillText(l.replace(/_/g,' ').toUpperCase(), 0, y + bH*0.65);
+
+    // Value
+    ctx.fillStyle = color;
+    ctx.font = 'bold 9px "Share Tech Mono"';
+    ctx.fillText(values[i], padL + bW + 4, y + bH*0.65);
+  });
+}
+
+async function loadAnalytics() {
+  const [data, gestures] = await Promise.all([
+    fetch(`/api/analytics?period=${currentPeriod}`).then(r=>r.json()),
+    fetch('/api/gestures?limit=40').then(r=>r.json()),
+  ]);
+
+  // Period badges
+  const pLabel = currentPeriod.toUpperCase();
+  document.getElementById('g-period').textContent = pLabel;
+  document.getElementById('s-period').textContent = pLabel;
+
+  // Insights
+  const gt = data.gesture_timeline || [];
+  const totalG = gt.reduce((s,r)=>s+(r.gestures||0),0);
+  const peakDay = gt.reduce((best,r)=>(!best||r.gestures>best.gestures)?r:best, null);
+  document.getElementById('i-peak').textContent = peakDay?.date?.slice(5) || '—';
+  const dom = (data.gesture_distribution||[])[0];
+  document.getElementById('i-dom').textContent = dom ? dom.gesture_type.replace(/_/g,' ').toUpperCase() : '—';
+  const st = data.session_timeline||[];
+  const totalS = st.reduce((s,r)=>s+(r.sessions||0),0);
+  document.getElementById('i-total').textContent = totalG + totalS;
+
+  // Gesture timeline chart
+  const gDates = gt.map(r=>r.date), gVals = gt.map(r=>r.gestures||0);
+  if (gDates.length) drawLineChart('chart-gesture', gDates, [{data:gVals, color:'#00f5ff'}]);
+
+  // Session timeline chart
+  const sDates = st.map(r=>r.date), sVals = st.map(r=>r.sessions||0);
+  if (sDates.length) drawLineChart('chart-session', sDates, [{data:sVals, color:'#0066ff'}]);
+
+  // Distribution bar
+  const dist = data.gesture_distribution || [];
+  drawHBarChart('chart-dist', dist.map(r=>r.gesture_type), dist.map(r=>r.count||0));
+
+  // Live gesture feed
+  const list = document.getElementById('gesture-list');
+  document.getElementById('feed-count').textContent = gestures.length + ' ENTRIES';
+  list.innerHTML = gestures.length ? gestures.map(g => {
+    const conf = Math.round((g.confidence||0)*100);
+    const time = g.created_at ? new Date(g.created_at).toLocaleTimeString() : '—';
+    return `<div class="gl-item">
+      <div class="gl-type">${(g.gesture_type||'').replace(/_/g,' ')}</div>
+      <div class="gl-conf"><div class="gl-fill" style="width:${conf}%"></div></div>
+      <div class="gl-pct">${conf}%</div>
+      <div class="gl-time">${time}</div>
+    </div>`;
+  }).join('') : '<div style="font-family:monospace;font-size:9px;color:rgba(0,245,255,.3);text-align:center;padding:20px">NO GESTURES YET</div>';
+}
+
+loadAnalytics();
+setInterval(loadAnalytics, 20000);
+</script>
+</body>
+</html>

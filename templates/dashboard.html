@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NUI ENTERPRISE — Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cyan:  #00f5ff; --blue: #0066ff; --gold: #ffd700;
+    --red:   #ff3366; --green:#00ff88; --purple:#9966ff;
+    --dark:  #020810; --darker:#010508;
+    --panel: rgba(0,20,50,0.8); --border: rgba(0,245,255,0.15);
+    --glow:  0 0 20px rgba(0,245,255,0.3);
+    --font-hud: 'Orbitron', monospace;
+    --font-mono:'Share Tech Mono', monospace;
+    --font-body:'Inter', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--darker);
+    color: var(--cyan);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Header ── */
+  .dash-header {
+    background: linear-gradient(90deg, rgba(0,20,50,0.95), rgba(0,10,30,0.9), rgba(0,20,50,0.95));
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+    backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .dash-logo {
+    font-family: var(--font-hud); font-size: 14px; font-weight: 900;
+    letter-spacing: 4px; color: var(--cyan); text-shadow: var(--glow);
+  }
+  .dash-logo span { color: var(--gold); }
+  .dash-nav { display: flex; gap: 4px; }
+  .nav-link {
+    padding: 6px 16px;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px;
+    color: rgba(0,245,255,0.5);
+    border: 1px solid transparent; border-radius: 2px;
+    text-decoration: none; text-transform: uppercase;
+    transition: all 0.2s ease;
+  }
+  .nav-link:hover, .nav-link.active {
+    color: var(--cyan); border-color: var(--border);
+    background: rgba(0,245,255,0.05);
+  }
+  .dash-actions { display: flex; gap: 8px; align-items: center; }
+  .refresh-btn {
+    padding: 6px 16px;
+    background: rgba(0,245,255,0.08);
+    border: 1px solid var(--border); border-radius: 2px;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px;
+    color: var(--cyan); cursor: pointer; text-transform: uppercase;
+    transition: all 0.2s ease;
+  }
+  .refresh-btn:hover { background: rgba(0,245,255,0.15); box-shadow: var(--glow); }
+  .live-badge {
+    padding: 4px 10px;
+    background: rgba(0,255,136,0.1);
+    border: 1px solid rgba(0,255,136,0.3); border-radius: 2px;
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px;
+    color: var(--green);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.3} }
+
+  /* ── Layout ── */
+  .dash-body {
+    max-width: 1400px; margin: 0 auto;
+    padding: 32px 32px;
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media(max-width:1200px) { .grid-4{grid-template-columns:repeat(2,1fr)} .grid-3{grid-template-columns:repeat(2,1fr)} }
+  @media(max-width:768px)  { .grid-4,.grid-3,.grid-2{grid-template-columns:1fr} }
+
+  /* ── Panels ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 20px;
+    backdrop-filter: blur(10px);
+    position: relative; overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    opacity: 0.4;
+  }
+  .panel-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px;
+  }
+  .panel-title {
+    font-family: var(--font-hud); font-size: 9px; letter-spacing: 3px;
+    color: rgba(0,245,255,0.5); text-transform: uppercase;
+  }
+  .panel-badge {
+    font-family: var(--font-mono); font-size: 9px;
+    padding: 2px 8px; border: 1px solid var(--border); border-radius: 1px;
+    color: rgba(0,245,255,0.4);
+  }
+
+  /* ── Stat Cards ── */
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border); border-radius: 3px;
+    padding: 20px 24px;
+    position: relative; overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .stat-card:hover { transform: translateY(-2px); box-shadow: var(--glow); }
+  .stat-card::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    opacity: 0.2;
+  }
+  .stat-accent {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  }
+  .stat-accent.cyan { background: var(--cyan); box-shadow: 0 0 15px rgba(0,245,255,0.5); }
+  .stat-accent.gold { background: var(--gold); box-shadow: 0 0 15px rgba(255,215,0,0.5); }
+  .stat-accent.green{ background: var(--green); box-shadow: 0 0 15px rgba(0,255,136,0.5); }
+  .stat-accent.red  { background: var(--red);  box-shadow: 0 0 15px rgba(255,51,102,0.5); }
+  .stat-label {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px;
+    color: rgba(0,245,255,0.4); text-transform: uppercase; margin-bottom: 6px;
+  }
+  .stat-value {
+    font-family: var(--font-hud); font-size: 32px; font-weight: 700;
+    line-height: 1; color: var(--cyan);
+    text-shadow: var(--glow);
+  }
+  .stat-value.gold  { color: var(--gold); text-shadow: 0 0 20px rgba(255,215,0,.4); }
+  .stat-value.green { color: var(--green); text-shadow: 0 0 20px rgba(0,255,136,.4); }
+  .stat-value.red   { color: var(--red); text-shadow: 0 0 20px rgba(255,51,102,.4); }
+  .stat-delta {
+    font-family: var(--font-mono); font-size: 9px;
+    color: rgba(0,245,255,0.3); margin-top: 4px;
+  }
+  .stat-delta.up { color: var(--green); }
+  .stat-delta.down { color: var(--red); }
+
+  /* ── Chart Area ── */
+  .chart-area { width: 100%; height: 200px; position: relative; }
+  canvas.chart { width: 100%; height: 100%; }
+
+  /* ── Gesture Distribution ── */
+  .gesture-bars { display: flex; flex-direction: column; gap: 8px; }
+  .gesture-row { display: flex; align-items: center; gap: 10px; }
+  .gesture-lbl {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 1px;
+    color: rgba(0,245,255,0.5); width: 80px; flex-shrink: 0;
+    text-transform: uppercase;
+  }
+  .gesture-bar-wrap {
+    flex: 1; height: 8px; background: rgba(0,245,255,0.07);
+    border-radius: 1px; overflow: hidden;
+  }
+  .gesture-bar-fill {
+    height: 100%; border-radius: 1px;
+    background: linear-gradient(90deg, #0066ff, #00f5ff);
+    box-shadow: 0 0 8px rgba(0,245,255,0.4);
+    transition: width 0.8s ease;
+  }
+  .gesture-count {
+    font-family: var(--font-mono); font-size: 9px;
+    color: var(--cyan); width: 32px; text-align: right; flex-shrink: 0;
+  }
+
+  /* ── Activity Log ── */
+  .activity-log { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+  .activity-log::-webkit-scrollbar { width: 3px; }
+  .activity-log::-webkit-scrollbar-track { background: transparent; }
+  .activity-log::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.2); border-radius: 2px; }
+  .activity-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px;
+    background: rgba(0,245,255,0.03);
+    border: 1px solid rgba(0,245,255,0.06);
+    border-radius: 2px;
+    transition: background 0.2s ease;
+  }
+  .activity-item:hover { background: rgba(0,245,255,0.06); }
+  .activity-type {
+    font-family: var(--font-mono); font-size: 8px; letter-spacing: 1px;
+    padding: 2px 6px; border-radius: 1px; text-transform: uppercase; flex-shrink: 0;
+  }
+  .activity-type.gesture { background: rgba(0,102,255,0.2); color: #6699ff; border: 1px solid rgba(0,102,255,0.3); }
+  .activity-type.interaction { background: rgba(255,215,0,0.1); color: var(--gold); border: 1px solid rgba(255,215,0,0.2); }
+  .activity-detail {
+    font-family: var(--font-mono); font-size: 9px; color: rgba(0,245,255,0.6); flex: 1;
+  }
+  .activity-time { font-family: var(--font-mono); font-size: 8px; color: rgba(0,245,255,0.3); flex-shrink: 0; }
+
+  /* ── Session Table ── */
+  .sessions-table { width: 100%; border-collapse: collapse; }
+  .sessions-table th {
+    font-family: var(--font-mono); font-size: 8px; letter-spacing: 2px;
+    color: rgba(0,245,255,0.4); text-transform: uppercase;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  .sessions-table td {
+    font-family: var(--font-mono); font-size: 9px; color: rgba(0,245,255,0.7);
+    padding: 8px 12px; border-bottom: 1px solid rgba(0,245,255,0.05);
+  }
+  .sessions-table tr:hover td { background: rgba(0,245,255,0.04); }
+  .badge-active {
+    padding: 2px 8px; border-radius: 1px;
+    background: rgba(0,255,136,0.1); border: 1px solid rgba(0,255,136,0.3);
+    color: var(--green); font-size: 8px; letter-spacing: 1px;
+  }
+  .badge-ended {
+    padding: 2px 8px; border-radius: 1px;
+    background: rgba(0,245,255,0.05); border: 1px solid var(--border);
+    color: rgba(0,245,255,0.4); font-size: 8px; letter-spacing: 1px;
+  }
+
+  /* ── Mini Donut Chart ── */
+  #donut-wrap { display: flex; align-items: center; gap: 24px; }
+  #donut-canvas { flex-shrink: 0; }
+  .donut-legend { display: flex; flex-direction: column; gap: 6px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; }
+  .legend-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .legend-lbl { font-family: var(--font-mono); font-size: 9px; color: rgba(0,245,255,0.5); }
+  .legend-pct { font-family: var(--font-hud); font-size: 10px; color: var(--cyan); margin-left: auto; }
+
+  /* ── Scrollbar Global ── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--darker); }
+  ::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.2); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header class="dash-header">
+  <div class="dash-logo">NUI <span>ENTERPRISE</span></div>
+  <nav class="dash-nav">
+    <a href="/" class="nav-link">Interface</a>
+    <a href="/dashboard" class="nav-link active">Dashboard</a>
+    <a href="/analytics" class="nav-link">Analytics</a>
+  </nav>
+  <div class="dash-actions">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <button class="refresh-btn" onclick="loadAll()">↺ REFRESH</button>
+  </div>
+</header>
+
+<div class="dash-body">
+
+  <!-- ── Stat Cards ── -->
+  <div class="grid-4" id="stats-grid">
+    <div class="stat-card">
+      <div class="stat-accent cyan"></div>
+      <div class="stat-label">Total Sessions</div>
+      <div class="stat-value" id="s-sessions">—</div>
+      <div class="stat-delta" id="s-active">— active now</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-accent gold"></div>
+      <div class="stat-label">Total Gestures</div>
+      <div class="stat-value gold" id="s-gestures">—</div>
+      <div class="stat-delta up" id="s-today">— today</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-accent green"></div>
+      <div class="stat-label">Avg Session Duration</div>
+      <div class="stat-value green" id="s-duration">—</div>
+      <div class="stat-delta">SECONDS AVG</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-accent red"></div>
+      <div class="stat-label">Top Gesture</div>
+      <div class="stat-value" id="s-top" style="font-size:18px;margin-top:6px">—</div>
+      <div class="stat-delta" id="s-interactions">— interactions</div>
+    </div>
+  </div>
+
+  <!-- ── Charts Row ── -->
+  <div class="grid-2">
+
+    <!-- Gesture Distribution -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Gesture Distribution</div>
+        <div class="panel-badge">ALL TIME</div>
+      </div>
+      <div class="gesture-bars" id="gesture-dist"></div>
+    </div>
+
+    <!-- Donut + Legend -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Gesture Composition</div>
+        <div class="panel-badge">VISUAL</div>
+      </div>
+      <div id="donut-wrap">
+        <canvas id="donut-canvas" width="160" height="160"></canvas>
+        <div class="donut-legend" id="donut-legend"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Activity + Sessions ── -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Recent Activity</div>
+        <div class="panel-badge" id="activity-count">LIVE</div>
+      </div>
+      <div class="activity-log" id="activity-log">
+        <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(0,245,255,0.3);text-align:center;padding:20px">
+          LOADING ACTIVITY...
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Recent Sessions</div>
+        <div class="panel-badge" id="session-count">—</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="sessions-table">
+          <thead>
+            <tr>
+              <th>Session ID</th>
+              <th>Started</th>
+              <th>Duration</th>
+              <th>Gestures</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="sessions-body">
+            <tr><td colspan="5" style="text-align:center;color:rgba(0,245,255,0.3)">LOADING...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const COLORS = ['#00f5ff','#0066ff','#ffd700','#00ff88','#ff3366','#9966ff','#ff9900','#00ccff'];
+
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  return r.json();
+}
+
+async function loadStats() {
+  const d = await fetchJSON('/api/stats');
+  document.getElementById('s-sessions').textContent = d.total_sessions ?? '—';
+  document.getElementById('s-active').textContent = `${d.active_sessions ?? 0} active now`;
+  document.getElementById('s-gestures').textContent = d.total_gestures ?? '—';
+  document.getElementById('s-today').textContent = `${d.today_gestures ?? 0} today`;
+  document.getElementById('s-duration').textContent = d.avg_session_duration ?? '—';
+  document.getElementById('s-top').textContent = d.top_gesture ?? '—';
+  document.getElementById('s-interactions').textContent = `${d.total_interactions ?? 0} interactions`;
+}
+
+async function loadGestureDist() {
+  const d = await fetchJSON('/api/gesture/stats');
+  const dist = d.distribution || [];
+  const total = dist.reduce((s, r) => s + (r.count || 0), 0) || 1;
+
+  // Bar chart
+  const container = document.getElementById('gesture-dist');
+  container.innerHTML = dist.slice(0, 8).map((r, i) => {
+    const pct = Math.round((r.count / total) * 100);
+    return `<div class="gesture-row">
+      <div class="gesture-lbl">${(r.gesture_type || '').replace(/_/g,' ')}</div>
+      <div class="gesture-bar-wrap">
+        <div class="gesture-bar-fill" style="width:${pct}%;background:${COLORS[i % COLORS.length]};box-shadow:0 0 8px ${COLORS[i%COLORS.length]}44"></div>
+      </div>
+      <div class="gesture-count">${r.count}</div>
+    </div>`;
+  }).join('') || '<div style="font-family:monospace;font-size:9px;color:rgba(0,245,255,0.3);text-align:center;padding:20px">NO DATA YET</div>';
+
+  // Donut
+  const canvas = document.getElementById('donut-canvas');
+  const ctx = canvas.getContext('2d');
+  const cx = 80, cy = 80, r = 60, inner = 38;
+  ctx.clearRect(0, 0, 160, 160);
+  let start = -Math.PI / 2;
+  const slices = dist.slice(0, 6);
+  if (!slices.length) {
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(0,245,255,0.1)'; ctx.lineWidth = 22; ctx.stroke();
+  }
+  slices.forEach((s, i) => {
+    const angle = (s.count / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, start + angle);
+    ctx.closePath();
+    ctx.fillStyle = COLORS[i % COLORS.length];
+    ctx.fill();
+    start += angle;
+  });
+  // Inner circle
+  ctx.beginPath(); ctx.arc(cx, cy, inner, 0, Math.PI*2);
+  ctx.fillStyle = '#010508'; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,245,255,0.1)'; ctx.lineWidth = 1; ctx.stroke();
+
+  // Legend
+  document.getElementById('donut-legend').innerHTML = slices.map((s, i) => {
+    const pct = Math.round((s.count / total) * 100);
+    return `<div class="legend-item">
+      <div class="legend-dot" style="background:${COLORS[i%COLORS.length]}"></div>
+      <div class="legend-lbl">${(s.gesture_type||'').replace(/_/g,' ').toUpperCase()}</div>
+      <div class="legend-pct">${pct}%</div>
+    </div>`;
+  }).join('') || '<div style="font-family:monospace;font-size:9px;color:rgba(0,245,255,0.3)">NO DATA YET</div>';
+}
+
+async function loadActivity() {
+  const d = await fetchJSON('/api/activity/recent');
+  const log = document.getElementById('activity-log');
+  document.getElementById('activity-count').textContent = d.length + ' ITEMS';
+  log.innerHTML = d.length ? d.map(a => {
+    const time = a.created_at ? new Date(a.created_at).toLocaleTimeString() : '—';
+    return `<div class="activity-item">
+      <span class="activity-type ${a.type}">${a.type}</span>
+      <span class="activity-detail">${(a.detail||'').replace(/_/g,' ').toUpperCase()}</span>
+      <span class="activity-time">${time}</span>
+    </div>`;
+  }).join('') : '<div style="font-family:monospace;font-size:9px;color:rgba(0,245,255,0.3);text-align:center;padding:20px">NO ACTIVITY YET</div>';
+}
+
+async function loadSessions() {
+  const d = await fetchJSON('/api/sessions?limit=10');
+  document.getElementById('session-count').textContent = d.length + ' SHOWN';
+  const tbody = document.getElementById('sessions-body');
+  tbody.innerHTML = d.length ? d.map(s => `
+    <tr>
+      <td>${(s.session_id||'').slice(0,12)}...</td>
+      <td>${s.started_at ? new Date(s.started_at).toLocaleString() : '—'}</td>
+      <td>${s.duration_s || 0}s</td>
+      <td>${s.gesture_count || 0}</td>
+      <td><span class="${s.is_active ? 'badge-active' : 'badge-ended'}">${s.is_active ? 'ACTIVE' : 'ENDED'}</span></td>
+    </tr>
+  `).join('') : '<tr><td colspan="5" style="text-align:center;color:rgba(0,245,255,0.3);font-family:monospace;font-size:9px">NO SESSIONS YET</td></tr>';
+}
+
+async function loadAll() {
+  await Promise.all([loadStats(), loadGestureDist(), loadActivity(), loadSessions()]);
+}
+
+loadAll();
+setInterval(loadAll, 15000);
+</script>
+</body>
+</html>

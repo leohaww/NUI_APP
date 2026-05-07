@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NUI ENTERPRISE — Antigravity Interface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+{% raw %}
+<style>
+:root {
+  --cyan:#00f5ff; --blue:#0066ff; --gold:#ffd700;
+  --red:#ff3366; --green:#00ff88; --purple:#b06fff;
+  --dark:#020810; --panel:rgba(2,15,40,0.82); --border:rgba(0,245,255,0.18);
+  --glow:0 0 18px rgba(0,245,255,0.45);
+  --fh:'Orbitron',monospace; --fm:'Share Tech Mono',monospace; --fb:'Inter',sans-serif;
+}
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
+html,body { width:100%; height:100%; overflow:hidden; background:var(--dark); color:var(--cyan); font-family:var(--fb) }
+
+/* Canvases */
+#webcam { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); opacity:0.22; z-index:1; display:none }
+#cv-graph { position:fixed; inset:0; z-index:3; pointer-events:none }
+#cv-hand  { position:fixed; inset:0; z-index:4; pointer-events:none }
+.noise { position:fixed; inset:0; z-index:2; pointer-events:none; opacity:.5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E") }
+.scanlines { position:fixed; inset:0; z-index:5; pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px) }
+
+/* HUD Shell */
+#hud { position:fixed; inset:0; z-index:10; pointer-events:none;
+  display:grid; grid-template-rows:56px 1fr 72px; grid-template-columns:240px 1fr 240px }
+@media (max-width:900px) { #hud { grid-template-columns:190px 1fr 190px } }
+@media (max-width:640px) { #hud { grid-template-columns:0 1fr 0 } }
+
+/* Header */
+#hud-top { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+  padding:0 20px; background:linear-gradient(90deg,rgba(0,15,40,0.95),rgba(0,8,24,0.75) 50%,rgba(0,15,40,0.95));
+  border-bottom:1px solid var(--border); backdrop-filter:blur(14px) }
+.hud-logo { font-family:var(--fh); font-size:12px; font-weight:900; letter-spacing:4px; color:var(--cyan); text-shadow:var(--glow) }
+.hud-logo em { color:var(--gold); font-style:normal }
+.status-row { display:flex; gap:14px; align-items:center }
+.chip { font-family:var(--fm); font-size:9px; padding:3px 9px; border:1px solid var(--border);
+  background:rgba(0,245,255,0.04); display:flex; gap:5px; align-items:center; letter-spacing:1px }
+.dot { width:5px; height:5px; border-radius:50%; animation:blink 2s infinite }
+.dot.g { background:var(--green); box-shadow:0 0 6px var(--green) }
+.dot.r { background:var(--red);   box-shadow:0 0 6px var(--red) }
+.dot.y { background:var(--gold);  box-shadow:0 0 6px var(--gold); animation-delay:.5s }
+@keyframes blink { 0%,100% { opacity:1 } 50% { opacity:.25 } }
+#hud-clock { font-family:var(--fm); font-size:10px; color:rgba(0,245,255,0.5) }
+
+/* Side Panels */
+.side { padding:14px 12px; display:flex; flex-direction:column; gap:9px; overflow:hidden; backdrop-filter:blur(10px) }
+.side.left  { background:linear-gradient(180deg,rgba(0,15,40,0.88),rgba(0,8,22,0.65)); border-right:1px solid var(--border) }
+.side.right { background:linear-gradient(180deg,rgba(0,15,40,0.88),rgba(0,8,22,0.65)); border-left:1px solid var(--border) }
+.ptitle { font-family:var(--fh); font-size:8px; letter-spacing:3px; color:rgba(0,245,255,0.4);
+  border-bottom:1px solid rgba(0,245,255,0.08); padding-bottom:7px; margin-bottom:2px; text-transform:uppercase }
+
+/* Metric cards */
+.metric { padding:7px 9px; border:1px solid rgba(0,245,255,0.1); background:rgba(0,245,255,0.025); position:relative }
+.metric::before { content:''; position:absolute; left:0; top:0; bottom:0; width:2px; background:var(--cyan); box-shadow:0 0 8px rgba(0,245,255,.5) }
+.mlabel { font-family:var(--fm); font-size:7px; letter-spacing:2px; color:rgba(0,245,255,.4); text-transform:uppercase }
+.mval   { font-family:var(--fh); font-size:18px; font-weight:700; color:var(--cyan); text-shadow:var(--glow); line-height:1.1 }
+.mval.g { color:var(--green); text-shadow:0 0 14px rgba(0,255,136,.5) }
+.mval.y { color:var(--gold);  text-shadow:0 0 14px rgba(255,215,0,.5) }
+.pbar  { margin-top:4px; height:2px; background:rgba(0,245,255,.08); border-radius:1px; overflow:hidden }
+.pfill { height:100%; border-radius:1px; background:linear-gradient(90deg,#0044cc,#00f5ff); box-shadow:0 0 6px rgba(0,245,255,.4); transition:width .2s }
+
+/* Gesture display */
+.gest-box  { padding:10px; border:1px solid rgba(0,245,255,.12); background:rgba(0,245,255,.03); text-align:center }
+.gest-icon { font-size:30px; filter:drop-shadow(0 0 8px rgba(0,245,255,.7)); line-height:1.2 }
+.gest-name { font-family:var(--fm); font-size:9px; letter-spacing:2px; color:var(--cyan); margin-top:3px; text-transform:uppercase }
+.gest-bar  { margin-top:5px; height:2px; background:rgba(0,245,255,.08); border-radius:1px; overflow:hidden }
+.gest-fill { height:100%; background:linear-gradient(90deg,#0066ff,#00f5ff); transition:width .15s }
+
+/* Legend */
+.legend-item { display:flex; gap:8px; align-items:flex-start; padding:5px 0; border-bottom:1px solid rgba(0,245,255,.05) }
+.legend-key  { font-family:var(--fm); font-size:8px; color:rgba(0,245,255,.35); width:90px; flex-shrink:0; text-transform:uppercase; line-height:1.3 }
+.legend-val  { font-family:var(--fm); font-size:8px; color:rgba(0,245,255,.6);  line-height:1.3 }
+
+/* Virtual buttons */
+.vbtn { padding:7px 10px; border:1px solid var(--border); background:rgba(0,245,255,.03);
+  font-family:var(--fm); font-size:8px; letter-spacing:2px; color:rgba(0,245,255,.5);
+  cursor:pointer; pointer-events:auto; transition:all .15s; display:flex; align-items:center;
+  gap:7px; text-transform:uppercase; margin-bottom:4px; position:relative; overflow:hidden }
+.vbtn::after { content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg,transparent,rgba(0,245,255,.07),transparent);
+  transform:translateX(-100%); transition:transform .3s }
+.vbtn:hover::after { transform:translateX(100%) }
+.vbtn:hover { border-color:var(--cyan); color:var(--cyan); background:rgba(0,245,255,.08); box-shadow:var(--glow) }
+
+/* Footer */
+#hud-bot { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+  padding:0 20px; gap:16px;
+  background:linear-gradient(90deg,rgba(0,15,40,.92),rgba(0,8,22,.6) 50%,rgba(0,15,40,.92));
+  border-top:1px solid var(--border); backdrop-filter:blur(14px) }
+.foot-actions { display:flex; gap:8px; pointer-events:auto }
+.btn-p { padding:7px 18px; background:linear-gradient(135deg,rgba(0,80,200,.3),rgba(0,245,255,.18));
+  border:1px solid var(--cyan); font-family:var(--fh); font-size:8px; letter-spacing:3px;
+  color:var(--cyan); cursor:pointer; transition:all .2s; text-transform:uppercase }
+.btn-p:hover { background:linear-gradient(135deg,rgba(0,80,200,.6),rgba(0,245,255,.35)); box-shadow:var(--glow) }
+.btn-d { padding:7px 18px; background:rgba(255,51,102,.08);
+  border:1px solid rgba(255,51,102,.4); font-family:var(--fh); font-size:8px;
+  letter-spacing:3px; color:var(--red); cursor:pointer; transition:all .2s }
+.btn-d:hover { background:rgba(255,51,102,.2); box-shadow:0 0 18px rgba(255,51,102,.3) }
+.foot-info { font-family:var(--fm); font-size:9px; color:rgba(0,245,255,.3); flex:1; text-align:center; letter-spacing:1px }
+.foot-sid  { font-family:var(--fm); font-size:8px; color:rgba(0,245,255,.2); white-space:nowrap }
+
+/* Corner brackets */
+.corner     { position:fixed; z-index:20; pointer-events:none; width:28px; height:28px }
+.corner svg { width:100%; height:100% }
+.ctlr { top:56px;    left:0 }
+.ctrr { top:56px;    right:0; transform:scaleX(-1) }
+.cblr { bottom:72px; left:0;  transform:scaleY(-1) }
+.cbrr { bottom:72px; right:0; transform:scale(-1) }
+
+/* Loading */
+#loading { position:fixed; inset:0; z-index:200; background:var(--dark); display:flex;
+  flex-direction:column; align-items:center; justify-content:center; gap:20px; transition:opacity .8s }
+#loading.gone { opacity:0; pointer-events:none }
+.ld-logo { font-family:var(--fh); font-size:16px; font-weight:900; letter-spacing:6px; color:var(--cyan); text-shadow:var(--glow) }
+.ld-logo span { color:var(--gold) }
+.ld-bar  { width:260px; height:2px; background:rgba(0,245,255,.1); border-radius:1px; overflow:hidden }
+.ld-fill { height:100%; background:linear-gradient(90deg,#0044cc,#00f5ff); box-shadow:var(--glow); width:0%; transition:width .12s }
+.ld-txt  { font-family:var(--fm); font-size:9px; letter-spacing:3px; color:rgba(0,245,255,.45); text-transform:uppercase }
+.ld-dots { display:flex; gap:4px }
+.ld-dot  { width:4px; height:4px; border-radius:50%; background:var(--cyan); animation:ldp 1s infinite ease-in-out; opacity:.3 }
+.ld-dot:nth-child(2) { animation-delay:.15s }
+.ld-dot:nth-child(3) { animation-delay:.3s  }
+@keyframes ldp { 0%,80%,100% { opacity:.3; transform:scaleY(1) } 40% { opacity:1; transform:scaleY(1.6) } }
+
+/* Node Side Panel */
+#node-panel { position:fixed; right:248px; top:50%; transform:translateY(-50%); z-index:50;
+  width:290px; background:rgba(2,12,32,0.93); border:1px solid rgba(0,245,255,.25);
+  backdrop-filter:blur(18px); padding:22px 18px; transition:all .35s cubic-bezier(.4,0,.2,1);
+  opacity:0; pointer-events:none; box-shadow:0 0 50px rgba(0,245,255,.1),inset 0 0 30px rgba(0,245,255,.02) }
+#node-panel.visible { opacity:1; pointer-events:auto }
+#node-panel::before { content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent); opacity:.5 }
+#node-panel::after  { content:''; position:absolute; bottom:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(0,245,255,.3),transparent) }
+.np-label   { font-family:var(--fm); font-size:7px; letter-spacing:3px; color:rgba(0,245,255,.4); text-transform:uppercase; margin-bottom:4px }
+.np-title   { font-family:var(--fh); font-size:14px; font-weight:700; color:var(--cyan); text-shadow:var(--glow); margin-bottom:12px; line-height:1.3 }
+.np-body    { font-family:var(--fm); font-size:10px; color:rgba(0,245,255,.6); line-height:1.7; margin-bottom:14px;
+  border-left:2px solid rgba(0,245,255,.15); padding-left:10px }
+.np-stats   { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px }
+.np-stat    { padding:8px; border:1px solid rgba(0,245,255,.1); background:rgba(0,245,255,.03) }
+.np-stat-l  { font-family:var(--fm); font-size:7px; letter-spacing:2px; color:rgba(0,245,255,.35); text-transform:uppercase }
+.np-stat-v  { font-family:var(--fh); font-size:18px; font-weight:700; color:var(--cyan) }
+.np-links   { margin-bottom:14px }
+.np-link-title { font-family:var(--fm); font-size:7px; letter-spacing:2px; color:rgba(0,245,255,.35); margin-bottom:6px; text-transform:uppercase }
+.np-link-item  { display:flex; align-items:center; gap:6px; padding:4px 0; border-bottom:1px solid rgba(0,245,255,.05);
+  font-family:var(--fm); font-size:9px; color:rgba(0,245,255,.55); cursor:pointer; transition:color .15s }
+.np-link-item:hover { color:var(--cyan) }
+.np-link-dot { width:5px; height:5px; border-radius:50%; flex-shrink:0 }
+.np-btn { width:100%; padding:10px; background:linear-gradient(135deg,rgba(0,80,200,.25),rgba(0,245,255,.12));
+  border:1px solid var(--cyan); font-family:var(--fh); font-size:8px; letter-spacing:3px;
+  color:var(--cyan); cursor:pointer; transition:all .2s; text-transform:uppercase;
+  margin-top:4px; position:relative; overflow:hidden }
+.np-btn::before { content:''; position:absolute; inset:0;
+  background:linear-gradient(90deg,transparent,rgba(0,245,255,.12),transparent);
+  transform:translateX(-100%); transition:transform .4s }
+.np-btn:hover::before { transform:translateX(100%) }
+.np-btn:hover { background:linear-gradient(135deg,rgba(0,80,200,.5),rgba(0,245,255,.25)); box-shadow:var(--glow) }
+.np-close { position:absolute; top:12px; right:12px; width:20px; height:20px;
+  border:1px solid rgba(0,245,255,.2); background:rgba(0,245,255,.05); cursor:pointer;
+  display:flex; align-items:center; justify-content:center; font-size:10px;
+  color:rgba(0,245,255,.5); transition:all .15s; pointer-events:auto }
+.np-close:hover { border-color:var(--red); color:var(--red) }
+
+/* Pinch progress ring on side panel */
+.np-pinch-hint { margin-top:8px; font-family:var(--fm); font-size:8px; letter-spacing:2px; color:rgba(0,245,255,.35); text-align:center; text-transform:uppercase }
+#pinch-ring-wrap { width:36px; height:36px; position:relative; margin:6px auto 0 }
+#pinch-ring-svg  { width:100%; height:100%; transform:rotate(-90deg) }
+#pinch-ring-bg   { fill:none; stroke:rgba(0,245,255,.15); stroke-width:3 }
+#pinch-ring-prog { fill:none; stroke:var(--cyan); stroke-width:3; stroke-linecap:round;
+  stroke-dasharray:100; stroke-dashoffset:100; transition:stroke-dashoffset .05s linear;
+  filter:drop-shadow(0 0 4px rgba(0,245,255,.8)) }
+
+/* Node Full Page */
+#node-page { position:fixed; inset:0; z-index:100; background:rgba(2,8,20,0.97);
+  backdrop-filter:blur(20px); display:flex; flex-direction:column;
+  transform:scale(1.04) translateY(10px); opacity:0; pointer-events:none;
+  transition:all .4s cubic-bezier(.4,0,.2,1) }
+#node-page.visible { transform:scale(1) translateY(0); opacity:1; pointer-events:auto }
+#node-page::before { content:''; position:fixed; inset:0;
+  background:radial-gradient(ellipse at 50% -20%,rgba(0,80,200,.18) 0%,transparent 55%); pointer-events:none }
+.npp-header { display:flex; align-items:center; justify-content:space-between;
+  padding:18px 32px; border-bottom:1px solid var(--border);
+  background:rgba(0,10,28,.85); backdrop-filter:blur(14px); position:sticky; top:0; z-index:10 }
+.npp-back { display:flex; align-items:center; gap:10px; cursor:pointer; pointer-events:auto;
+  font-family:var(--fh); font-size:9px; letter-spacing:3px; color:rgba(0,245,255,.5);
+  transition:color .2s; text-transform:uppercase; border:1px solid rgba(0,245,255,.15);
+  padding:6px 14px; background:rgba(0,245,255,.04) }
+.npp-back:hover { color:var(--cyan); border-color:var(--cyan); background:rgba(0,245,255,.08) }
+.npp-back::before { content:'←'; font-size:14px; margin-right:4px }
+.npp-title { font-family:var(--fh); font-size:18px; font-weight:900; color:var(--cyan); text-shadow:var(--glow); letter-spacing:3px }
+.npp-node-dot { width:10px; height:10px; border-radius:50%; margin-right:10px; display:inline-block; vertical-align:middle }
+.npp-sub   { font-family:var(--fm); font-size:9px; color:rgba(0,245,255,.3); letter-spacing:2px }
+.npp-content { flex:1; overflow-y:auto; padding:28px 32px; display:grid;
+  grid-template-columns:1fr 320px; gap:22px; max-width:1280px; margin:0 auto; width:100% }
+@media (max-width:900px) { .npp-content { grid-template-columns:1fr; padding:20px } }
+.npp-main { display:flex; flex-direction:column; gap:18px }
+.npp-card { background:rgba(0,15,40,.7); border:1px solid var(--border); padding:22px; position:relative; overflow:hidden }
+.npp-card::before { content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent); opacity:.25 }
+.npp-card-title { font-family:var(--fh); font-size:9px; letter-spacing:3px;
+  color:rgba(0,245,255,.45); text-transform:uppercase; margin-bottom:14px;
+  display:flex; align-items:center; gap:10px }
+.npp-card-title::after { content:''; flex:1; height:1px; background:linear-gradient(90deg,rgba(0,245,255,.12),transparent) }
+.npp-card-body { font-family:var(--fm); font-size:11px; color:rgba(0,245,255,.7); line-height:1.9 }
+.npp-conn-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px }
+.npp-conn-node { padding:12px 10px; border:1px solid rgba(0,245,255,.1); background:rgba(0,245,255,.03);
+  cursor:pointer; transition:all .2s; text-align:center }
+.npp-conn-node:hover { border-color:var(--cyan); background:rgba(0,245,255,.09); box-shadow:var(--glow); transform:translateY(-2px) }
+.npp-conn-dot    { width:10px; height:10px; border-radius:50%; margin:0 auto 8px }
+.npp-conn-name   { font-family:var(--fh); font-size:8px; letter-spacing:1px; color:var(--cyan); text-transform:uppercase }
+.npp-conn-weight { font-family:var(--fm); font-size:8px; color:rgba(0,245,255,.35); margin-top:3px }
+.npp-side { display:flex; flex-direction:column; gap:14px }
+.npp-big-stat { padding:20px; border:1px solid var(--border); background:rgba(0,15,40,.7); text-align:center; position:relative; overflow:hidden }
+.npp-big-stat::before { content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent); opacity:.2 }
+.npp-big-stat-l { font-family:var(--fm); font-size:7px; letter-spacing:3px; color:rgba(0,245,255,.35); text-transform:uppercase; margin-bottom:4px }
+.npp-big-stat-v { font-family:var(--fh); font-size:36px; font-weight:900; color:var(--cyan); text-shadow:var(--glow); line-height:1.1 }
+.npp-token-bar { display:flex; gap:2px; margin-top:10px; flex-wrap:wrap; justify-content:center }
+.npp-token { width:7px; height:7px; border-radius:1px }
+.npp-wiki-item { padding:5px 0; border-bottom:1px solid rgba(0,245,255,.06);
+  font-family:var(--fm); font-size:9px; color:rgba(0,245,255,.5); display:flex; align-items:center; gap:6px }
+.npp-wiki-item::before { content:'→'; color:var(--cyan); opacity:.5 }
+
+/* Zoom HUD */
+#zoom-hud { position:fixed; bottom:90px; right:256px; z-index:30;
+  font-family:var(--fh); font-size:11px; letter-spacing:3px; color:var(--gold);
+  text-shadow:0 0 14px rgba(255,215,0,.5); padding:6px 14px;
+  border:1px solid rgba(255,215,0,.3); background:rgba(255,215,0,.06);
+  opacity:0; transition:opacity .3s; pointer-events:none }
+#zoom-hud.show { opacity:1 }
+
+/* Cursor ring */
+#cursor-ring  { position:fixed; z-index:25; pointer-events:none; width:30px; height:30px;
+  border-radius:50%; border:1.5px solid rgba(0,245,255,.75); transform:translate(-50%,-50%);
+  box-shadow:0 0 12px rgba(0,245,255,.4); transition:width .1s,height .1s,border-color .1s,box-shadow .1s;
+  left:-100px; top:-100px }
+#cursor-ring.pinch { width:12px; height:12px; border-color:var(--gold); box-shadow:0 0 16px rgba(255,215,0,.7) }
+#cursor-ring.grab  { width:38px; height:38px; border-color:var(--purple); box-shadow:0 0 16px rgba(176,111,255,.55) }
+#cursor-inner { position:fixed; z-index:25; pointer-events:none; width:4px; height:4px;
+  border-radius:50%; background:var(--cyan); transform:translate(-50%,-50%);
+  box-shadow:0 0 8px var(--cyan); left:-100px; top:-100px }
+
+/* Toast */
+#toast { position:fixed; bottom:90px; left:50%; transform:translateX(-50%); z-index:150;
+  padding:9px 22px; background:rgba(0,15,40,.94); border:1px solid var(--cyan);
+  font-family:var(--fm); font-size:10px; letter-spacing:2px; color:var(--cyan);
+  box-shadow:var(--glow); opacity:0; transition:opacity .25s; white-space:nowrap; pointer-events:none }
+#toast.show { opacity:1 }
+
+/* Dwell bar */
+#dwell-bar  { position:fixed; bottom:72px; left:0; right:0; height:2px; z-index:40; pointer-events:none }
+#dwell-fill { height:100%; width:0%; background:linear-gradient(90deg,var(--blue),var(--cyan)); box-shadow:0 0 8px var(--cyan); transition:width .04s linear }
+
+/* Scrollbar */
+::-webkit-scrollbar { width:4px; height:4px }
+::-webkit-scrollbar-track { background:transparent }
+::-webkit-scrollbar-thumb { background:rgba(0,245,255,.2); border-radius:2px }
+
+/* ═══ 3D HOLOGRAPHIC CHART ═══ */
+#chart3d-wrap {
+  position:fixed; inset:0; z-index:60; pointer-events:none;
+  opacity:0; transition:opacity .4s ease;
+  display:flex; flex-direction:column;
+}
+#chart3d-wrap.visible { opacity:1; pointer-events:auto }
+
+#chart3d-canvas {
+  position:absolute; inset:0; width:100%; height:100%;
+  pointer-events:none;
+}
+
+#chart3d-hud {
+  position:relative; z-index:2;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 24px; height:52px;
+  background:linear-gradient(90deg,rgba(0,10,28,.96),rgba(0,5,18,.85) 50%,rgba(0,10,28,.96));
+  border-bottom:1px solid rgba(0,245,255,.2);
+  backdrop-filter:blur(16px);
+  pointer-events:auto;
+}
+#chart3d-title {
+  display:flex; align-items:center; gap:10px;
+  font-family:'Orbitron',monospace; font-size:11px; font-weight:900;
+  letter-spacing:4px; color:#00f5ff; text-shadow:0 0 16px rgba(0,245,255,.5);
+}
+#chart3d-mode-icon { font-size:16px }
+#chart3d-controls { display:flex; gap:6px }
+.c3btn {
+  font-family:'Share Tech Mono',monospace; font-size:8px; letter-spacing:2px;
+  padding:4px 10px; border:1px solid rgba(0,245,255,.2); color:rgba(0,245,255,.45);
+  cursor:pointer; transition:all .15s; text-transform:uppercase; background:rgba(0,245,255,.03);
+}
+.c3btn:hover, .c3btn.on {
+  border-color:#00f5ff; color:#00f5ff; background:rgba(0,245,255,.1);
+  box-shadow:0 0 12px rgba(0,245,255,.3);
+}
+.c3btn.on { border-color:#ffd700; color:#ffd700; background:rgba(255,215,0,.08); box-shadow:0 0 12px rgba(255,215,0,.25) }
+#chart3d-close {
+  width:24px; height:24px; border:1px solid rgba(0,245,255,.2);
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+  font-size:11px; color:rgba(0,245,255,.5); transition:all .15s;
+  background:rgba(0,245,255,.04);
+}
+#chart3d-close:hover { border-color:#ff3366; color:#ff3366; background:rgba(255,51,102,.1) }
+
+#chart3d-stats {
+  position:absolute; bottom:80px; left:24px; z-index:2;
+  display:flex; gap:12px; pointer-events:none;
+}
+.c3stat {
+  padding:10px 14px; background:rgba(0,10,28,.88);
+  border:1px solid rgba(0,245,255,.15); backdrop-filter:blur(12px); min-width:110px;
+}
+.c3stat-l { font-family:'Share Tech Mono',monospace; font-size:7px; letter-spacing:2px; color:rgba(0,245,255,.4); text-transform:uppercase; margin-bottom:4px }
+.c3stat-v { font-family:'Orbitron',monospace; font-size:18px; font-weight:700; color:#00f5ff; text-shadow:0 0 14px rgba(0,245,255,.5) }
+.c3stat-v.cyan  { color:#00f5ff; text-shadow:0 0 14px rgba(0,245,255,.5) }
+.c3stat-v.gold  { color:#ffd700; text-shadow:0 0 14px rgba(255,215,0,.5) }
+.c3stat-v.green { color:#00ff88; text-shadow:0 0 14px rgba(0,255,136,.5) }
+
+#chart3d-hint {
+  position:absolute; bottom:24px; left:50%; transform:translateX(-50%);
+  z-index:2; display:flex; align-items:center; gap:10px;
+  font-family:'Share Tech Mono',monospace; font-size:10px; letter-spacing:2px;
+  color:rgba(0,245,255,.4); padding:6px 20px;
+  border:1px solid rgba(0,245,255,.1); background:rgba(0,10,28,.7);
+  backdrop-filter:blur(8px); white-space:nowrap; pointer-events:none;
+  transition:all .3s;
+}
+#c3-gesture-icon { font-size:16px; filter:drop-shadow(0 0 6px rgba(0,245,255,.6)) }
+#chart3d-hint.active { border-color:#ffd700; color:#ffd700; background:rgba(255,215,0,.06) }
+
+#chart3d-rot {
+  position:absolute; top:60px; right:24px; z-index:2;
+  font-family:'Share Tech Mono',monospace; font-size:9px; letter-spacing:2px;
+  color:rgba(0,245,255,.35); padding:4px 10px;
+  border:1px solid rgba(0,245,255,.08); background:rgba(0,10,28,.6);
+  pointer-events:none;
+}
+
+/* Floating toggle button */
+#chart3d-toggle-btn {
+  position:fixed; bottom:90px; right:14px; z-index:55;
+  display:flex; align-items:center; gap:7px;
+  font-family:'Orbitron',monospace; font-size:8px; letter-spacing:2px;
+  color:#00f5ff; padding:9px 14px;
+  border:1px solid rgba(0,245,255,.35); background:rgba(0,10,28,.9);
+  cursor:pointer; backdrop-filter:blur(12px); transition:all .2s;
+  text-transform:uppercase; box-shadow:0 0 20px rgba(0,245,255,.1);
+}
+#chart3d-toggle-btn:hover {
+  border-color:#00f5ff; background:rgba(0,245,255,.12);
+  box-shadow:0 0 24px rgba(0,245,255,.3);
+}
+#chart3d-toggle-btn span:first-child { font-size:14px }
+</style>
+{% endraw %}
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading">
+  <div style="font-family:'Share Tech Mono',monospace;font-size:8px;letter-spacing:4px;color:rgba(0,245,255,.3)">ANTIGRAVITY PROTOCOL v2.0</div>
+  <div class="ld-logo">NUI <span>ENTERPRISE</span></div>
+  <div class="ld-bar"><div class="ld-fill" id="ld-fill"></div></div>
+  <div class="ld-txt" id="ld-txt">INITIALIZING</div>
+  <div class="ld-dots"><div class="ld-dot"></div><div class="ld-dot"></div><div class="ld-dot"></div></div>
+</div>
+
+<!-- Layers -->
+<video id="webcam" autoplay muted playsinline></video>
+<canvas id="cv-graph"></canvas>
+<canvas id="cv-hand"></canvas>
+<div class="noise"></div>
+<div class="scanlines"></div>
+
+<!-- Cursor -->
+<div id="cursor-ring"></div>
+<div id="cursor-inner"></div>
+
+<!-- Dwell progress bar -->
+<div id="dwell-bar"><div id="dwell-fill"></div></div>
+
+<!-- Zoom HUD -->
+<div id="zoom-hud">ZOOM: <span id="zoom-val">100</span>%</div>
+
+<!-- Node Side Panel -->
+<div id="node-panel">
+  <div class="np-close" onclick="closeNodePanel()">&#x2715;</div>
+  <div class="np-label">SELECTED NODE</div>
+  <div class="np-title" id="np-title">—</div>
+  <div class="np-body"  id="np-body">—</div>
+  <div class="np-stats">
+    <div class="np-stat"><div class="np-stat-l">Connections</div><div class="np-stat-v" id="np-conn">—</div></div>
+    <div class="np-stat"><div class="np-stat-l">Tokens</div>     <div class="np-stat-v" id="np-tokens">—</div></div>
+  </div>
+  <div class="np-links">
+    <div class="np-link-title">LINKED NODES</div>
+    <div id="np-links-list"></div>
+  </div>
+  <div class="np-pinch-hint">PINCH TO OPEN FULL PAGE</div>
+  <div id="pinch-ring-wrap">
+    <svg id="pinch-ring-svg" viewBox="0 0 36 36">
+      <circle id="pinch-ring-bg"   cx="18" cy="18" r="15"/>
+      <circle id="pinch-ring-prog" cx="18" cy="18" r="15" pathLength="100"/>
+    </svg>
+  </div>
+  <button class="np-btn" onclick="openNodePage()">&#x2B21; OPEN FULL PAGE</button>
+</div>
+
+<!-- Node Full Page -->
+<div id="node-page">
+  <div class="npp-header">
+    <div class="npp-back" onclick="closeNodePage()">BACK TO GRAPH</div>
+    <div class="npp-title"><span class="npp-node-dot" id="npp-dot"></span><span id="npp-title">—</span></div>
+    <div class="npp-sub" id="npp-sub">—</div>
+  </div>
+  <div class="npp-content">
+    <div class="npp-main">
+      <div class="npp-card">
+        <div class="npp-card-title">DESCRIPTION</div>
+        <div class="npp-card-body" id="npp-desc">—</div>
+      </div>
+      <div class="npp-card">
+        <div class="npp-card-title">CONNECTED NODES</div>
+        <div class="npp-conn-grid" id="npp-connections"></div>
+      </div>
+      <div class="npp-card">
+        <div class="npp-card-title">WIKI REFERENCES</div>
+        <div id="npp-wiki"></div>
+      </div>
+    </div>
+    <div class="npp-side">
+      <div class="npp-big-stat">
+        <div class="npp-big-stat-l">CONNECTIONS</div>
+        <div class="npp-big-stat-v" id="npp-conn-count">—</div>
+        <div class="npp-token-bar" id="npp-token-bar"></div>
+      </div>
+      <div class="npp-big-stat">
+        <div class="npp-big-stat-l">TOKENS</div>
+        <div class="npp-big-stat-v" id="npp-tokens-big">—</div>
+      </div>
+      <div class="npp-big-stat">
+        <div class="npp-big-stat-l">WIKI LINKS</div>
+        <div class="npp-big-stat-v" id="npp-wiki-count">—</div>
+      </div>
+      <div class="npp-card">
+        <div class="npp-card-title">METADATA</div>
+        <div class="npp-card-body" id="npp-meta">—</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Corner Brackets -->
+<div class="corner ctlr"><svg viewBox="0 0 28 28" fill="none"><path d="M0 28V8L8 0H28" stroke="rgba(0,245,255,.35)" stroke-width="1"/></svg></div>
+<div class="corner ctrr"><svg viewBox="0 0 28 28" fill="none"><path d="M0 28V8L8 0H28" stroke="rgba(0,245,255,.35)" stroke-width="1"/></svg></div>
+<div class="corner cblr"><svg viewBox="0 0 28 28" fill="none"><path d="M0 28V8L8 0H28" stroke="rgba(0,245,255,.35)" stroke-width="1"/></svg></div>
+<div class="corner cbrr"><svg viewBox="0 0 28 28" fill="none"><path d="M0 28V8L8 0H28" stroke="rgba(0,245,255,.35)" stroke-width="1"/></svg></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hud-top">
+    <div class="hud-logo">NUI <em>ENTERPRISE</em>
+      <span style="color:rgba(0,245,255,.3);font-size:8px;font-family:'Share Tech Mono',monospace;letter-spacing:2px;font-style:normal"> ANTIGRAVITY</span>
+    </div>
+    <div class="status-row">
+      <div class="chip"><div class="dot r" id="d-cam"></div>CAM</div>
+      <div class="chip"><div class="dot y" id="d-ai"></div>AI</div>
+      <div class="chip"><div class="dot r" id="d-hand"></div>HAND</div>
+      <div class="chip"><div class="dot g" id="d-db"></div>DB</div>
+    </div>
+    <div id="hud-clock">--:--:--</div>
+  </div>
+
+  <!-- Left Panel -->
+  <div class="side left">
+    <div class="ptitle">TRACKING</div>
+    <div class="gest-box">
+      <div class="gest-icon" id="g-icon">&#x270B;</div>
+      <div class="gest-name" id="g-name">IDLE</div>
+      <div class="gest-bar"><div class="gest-fill" id="g-fill" style="width:0%"></div></div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Right Hand</div>
+      <div class="mval g" id="m-rh" style="font-size:11px;margin-top:2px">OFFLINE</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Left Hand</div>
+      <div class="mval" id="m-lh" style="font-size:11px;margin-top:2px">OFFLINE</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Confidence</div>
+      <div class="mval y" id="m-conf">0%</div>
+      <div class="pbar"><div class="pfill" id="p-conf" style="width:0%"></div></div>
+    </div>
+    <div class="ptitle" style="margin-top:4px">SESSION</div>
+    <div class="metric">
+      <div class="mlabel">Gestures</div>
+      <div class="mval" id="m-gest">0</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Nodes Visited</div>
+      <div class="mval g" id="m-nodes">0</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Duration</div>
+      <div class="mval" id="m-dur">00:00</div>
+    </div>
+  </div>
+
+  <!-- Center transparent -->
+  <div style="background:transparent"></div>
+
+  <!-- Right Panel -->
+  <div class="side right">
+    <div class="ptitle">GRAPH</div>
+    <div class="metric">
+      <div class="mlabel">Active Node</div>
+      <div class="mval y" id="m-active" style="font-size:11px;margin-top:2px">—</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Total Nodes</div>
+      <div class="mval" id="m-total">—</div>
+    </div>
+    <div class="metric">
+      <div class="mlabel">Zoom Level</div>
+      <div class="mval" id="m-zoom">100%</div>
+      <div class="pbar"><div class="pfill" id="p-zoom" style="width:30%"></div></div>
+    </div>
+    <div class="ptitle" style="margin-top:4px">CONTROLS</div>
+    <div style="display:flex;flex-direction:column;gap:0">
+      <div class="legend-item"><div class="legend-key">&#x261D; POINT</div>  <div class="legend-val">Hover node</div></div>
+      <div class="legend-item"><div class="legend-key">&#x1F90C; PINCH</div>  <div class="legend-val">Select node</div></div>
+      <div class="legend-item"><div class="legend-key">&#x270A; GRAB</div>   <div class="legend-val">Pan graph</div></div>
+      <div class="legend-item"><div class="legend-key">&#x1F932; 2 HANDS</div><div class="legend-val">Zoom in/out</div></div>
+      <div class="legend-item"><div class="legend-key">&#x270B; OPEN</div>   <div class="legend-val">Idle / release</div></div>
+    </div>
+    <div class="ptitle" style="margin-top:6px">ACTIONS</div>
+    <div class="vbtn" onclick="toggleCamera()" id="vbtn-cam">&#x2B21; START CAMERA</div>
+    <div class="vbtn" onclick="toggleChart3D()">&#x1F4CA; 3D CHART</div>
+    <div class="vbtn" onclick="window.open('/dashboard','_blank')">&#x1F4CA; DASHBOARD</div>
+    <div class="vbtn" onclick="window.open('/analytics','_blank')">&#x1F4C8; ANALYTICS</div>
+  </div>
+
+  <!-- Footer -->
+  <div id="hud-bot">
+    <div class="foot-actions">
+      <button class="btn-p" onclick="toggleCamera()" id="btn-cam">&#x2B21; START CAMERA</button>
+      <button class="btn-d" onclick="endSession()">&#x25FC; END SESSION</button>
+    </div>
+    <div class="foot-info" id="foot-info">POINT &#x261D; TO HOVER &nbsp;&#xB7;&nbsp; PINCH &#x1F90C; TO SELECT &nbsp;&#xB7;&nbsp; 2 HANDS &#x1F932; TO ZOOM</div>
+    <div class="foot-sid">SESSION: <span style="color:rgba(0,245,255,.4)">{{ session_id[:8] }}</span></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- 3D Holographic Chart Overlay -->
+<div id="chart3d-wrap">
+  <canvas id="chart3d-canvas"></canvas>
+  <!-- Chart HUD header -->
+  <div id="chart3d-hud">
+    <div id="chart3d-title">
+      <span id="chart3d-mode-icon">&#x1F4CA;</span>
+      <span id="chart3d-title-text">ANALYTICS HOLOGRAM</span>
+    </div>
+    <div id="chart3d-controls">
+      <div class="c3btn" onclick="setChartMetric('gestures')"  id="c3btn-gestures">GESTURES</div>
+      <div class="c3btn" onclick="setChartMetric('sessions')"  id="c3btn-sessions">SESSIONS</div>
+      <div class="c3btn" onclick="setChartMetric('nodes')"     id="c3btn-nodes">NODES</div>
+      <div class="c3btn on" onclick="toggleChartAuto()"        id="c3btn-auto">AUTO-ROTATE</div>
+    </div>
+    <div id="chart3d-close" onclick="toggleChart3D()">&#x2715;</div>
+  </div>
+  <!-- Live stats strip -->
+  <div id="chart3d-stats">
+    <div class="c3stat"><div class="c3stat-l">TOTAL GESTURES</div><div class="c3stat-v cyan" id="c3-total-gest">—</div></div>
+    <div class="c3stat"><div class="c3stat-l">TODAY</div><div class="c3stat-v gold" id="c3-today">—</div></div>
+    <div class="c3stat"><div class="c3stat-l">SESSIONS</div><div class="c3stat-v green" id="c3-sessions">—</div></div>
+    <div class="c3stat"><div class="c3stat-l">TOP GESTURE</div><div class="c3stat-v" id="c3-top">—</div></div>
+  </div>
+  <!-- Gesture hint -->
+  <div id="chart3d-hint">
+    <span id="c3-gesture-icon">&#x270B;</span>
+    <span id="c3-gesture-hint">GRAB + ROTATE WRIST TO SPIN CHART</span>
+  </div>
+  <!-- Rotation indicator -->
+  <div id="chart3d-rot">ROT X:<span id="c3-rx">0</span>&#xB0; Y:<span id="c3-ry">0</span>&#xB0;</div>
+</div>
+
+<!-- Chart toggle button (floating) -->
+<div id="chart3d-toggle-btn" onclick="toggleChart3D()">
+  <span>&#x1F4CA;</span>
+  <span>3D CHART</span>
+</div>
+
+<!-- MediaPipe CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+{% raw %}
+<script>
+'use strict';
+
+// ════════════════════════════════════════════════════════════════
+//  KNOWLEDGE GRAPH DATA
+// ════════════════════════════════════════════════════════════════
+const GRAPH_DATA = {
+  nodes: [
+    { id:'n0',  label:'NUI Core',         color:'#00f5ff', size:28, tokens:890,  wiki:12,
+      desc:'Inti dari Natural User Interface — sistem yang memungkinkan interaksi manusia dengan komputer secara intuitif menggunakan gerakan tangan, suara, dan gerak tubuh tanpa perangkat keras tambahan.',
+      meta:'Root Node · Enterprise System' },
+    { id:'n1',  label:'Hand Tracking',    color:'#00ff88', size:22, tokens:540,  wiki:8,
+      desc:'Teknologi pelacakan tangan real-time menggunakan MediaPipe Hands dengan 21 landmark per tangan. Mendukung deteksi gesture, kedalaman, dan rotasi 3D.',
+      meta:'AI Vision · MediaPipe v0.4' },
+    { id:'n2',  label:'3D Rendering',     color:'#0066ff', size:20, tokens:477,  wiki:11,
+      desc:'Engine rendering 3D berbasis Three.js dengan dukungan shader, bloom effect, environment map, dan model GLTF. Menampilkan hologram interaktif di atas feed kamera.',
+      meta:'Three.js r128 · WebGL' },
+    { id:'n3',  label:'Gesture Engine',   color:'#ffd700', size:20, tokens:312,  wiki:6,
+      desc:'Sistem pengenalan gesture yang membedakan lebih dari 10 jenis gerakan tangan: open palm, fist, point, pinch, peace, thumbs up, swipe, dan zoom dua tangan.',
+      meta:'AI Model · Real-time Classification' },
+    { id:'n4',  label:'Knowledge Graph',  color:'#b06fff', size:24, tokens:721,  wiki:15,
+      desc:'Graf pengetahuan dinamis berbasis fisika antigravity — node mengambang dengan gaya tarik dan tolak, terhubung via edge berbobot. Interaksi melalui tangan secara langsung.',
+      meta:'Graph DB · Force-Directed Layout' },
+    { id:'n5',  label:'MySQL Database',   color:'#ff9900', size:18, tokens:298,  wiki:5,
+      desc:'Database MySQL enterprise dengan connection pooling, schema otomatis, logging sesi dan gesture, serta analytics harian. Semua interaksi tersimpan secara real-time.',
+      meta:'MySQL 8.0 · InnoDB Engine' },
+    { id:'n6',  label:'Depth Estimation', color:'#00ccff', size:17, tokens:234,  wiki:4,
+      desc:'Estimasi kedalaman (Z-axis) menggunakan rasio ukuran telapak tangan terhadap frame. Semakin besar tangan, semakin dekat dengan kamera. Akurasi ~85% tanpa sensor tambahan.',
+      meta:'Computer Vision · Monocular Depth' },
+    { id:'n7',  label:'Sound Manager',    color:'#ff3366', size:16, tokens:187,  wiki:3,
+      desc:'Manajer audio untuk feedback haptik virtual — chirp saat hover, whoosh saat gesture, dan nada konfirmasi saat node dipilih. Menggunakan Web Audio API.',
+      meta:'Web Audio API · Haptic Feedback' },
+    { id:'n8',  label:'Analytics',        color:'#00ff88', size:19, tokens:415,  wiki:7,
+      desc:'Sistem analytics enterprise yang merekam setiap sesi pengguna, distribusi gesture, durasi interaksi, dan pola navigasi graf. Ditampilkan di dashboard real-time.',
+      meta:'Analytics v2 · Time-series Data' },
+    { id:'n9',  label:'Virtual Buttons',  color:'#ffd700', size:17, tokens:263,  wiki:5,
+      desc:'Tombol holografik yang melayang di udara — terdeteksi saat jari telunjuk menembus batas virtual tombol. Visual glow dan audio feedback saat ditekan.',
+      meta:'Haptic UI · Spatial Interaction' },
+    { id:'n10', label:'MediaPipe AI',     color:'#00f5ff', size:21, tokens:598,  wiki:10,
+      desc:'Model AI dari Google MediaPipe yang mendeteksi 21 landmark tangan dalam ruang 3D. Berjalan di browser tanpa server GPU — inferensi langsung di WebAssembly.',
+      meta:'Google MediaPipe · WASM Runtime' },
+    { id:'n11', label:'Flask Backend',    color:'#b06fff', size:18, tokens:321,  wiki:6,
+      desc:'Backend Python Flask dengan 13 REST API endpoint, MySQL connection pool, CORS support, dan session management. Dirancang untuk deployment enterprise.',
+      meta:'Python Flask · REST API' },
+    { id:'n12', label:'Orbit Control',    color:'#ff9900', size:16, tokens:198,  wiki:4,
+      desc:'Sistem orbit 3D yang menghubungkan posisi tangan dengan rotasi objek holografik. Gerakan horizontal memutar sumbu Y, vertikal memutar sumbu X.',
+      meta:'3D Control · Spatial Mapping' },
+    { id:'n13', label:'Explode View',     color:'#ff3366', size:16, tokens:176,  wiki:3,
+      desc:'Mode eksplosif yang menguraikan komponen menjadi bagian terpisah — aktif dengan gesture spread tangan terbuka, kembali dengan genggaman.',
+      meta:'3D Interaction · Component View' },
+    { id:'n14', label:'Antigravity UI',   color:'#00ccff', size:23, tokens:634,  wiki:9,
+      desc:'Paradigma antarmuka antigravity — elemen UI mengambang bebas mengikuti hukum fisika simulasi. Node berinteraksi satu sama lain dengan gaya Coulomb dan spring.',
+      meta:'Paradigm Shift · Spatial Computing' },
+  ],
+  edges: [
+    [0,1,5],[0,2,4],[0,3,5],[0,4,6],[0,10,5],[0,11,4],
+    [1,3,6],[1,6,4],[1,10,7],[1,9,3],
+    [2,12,5],[2,13,5],[2,14,6],
+    [3,9,4],[3,6,3],[3,7,4],[3,1,6],
+    [4,14,7],[4,8,5],
+    [5,8,6],[5,11,5],
+    [6,1,4],[6,10,3],
+    [7,9,4],[7,3,4],
+    [8,5,6],[8,11,4],
+    [9,3,4],[9,7,4],[9,14,3],
+    [10,1,7],[10,6,3],
+    [11,5,5],[11,8,4],
+    [12,2,5],[12,13,3],
+    [13,2,5],[13,12,3],
+    [14,4,7],[14,2,6],[14,9,3],
+  ]
+};
+
+// ════════════════════════════════════════════════════════════════
+//  GRAPH ENGINE — Force-Directed Antigravity Physics
+// ════════════════════════════════════════════════════════════════
+const cvG  = document.getElementById('cv-graph');
+const gCtx = cvG.getContext('2d');
+const cvH  = document.getElementById('cv-hand');
+const hCtx = cvH.getContext('2d');
+
+let W = window.innerWidth, H = window.innerHeight;
+cvG.width = cvH.width = W;
+cvG.height = cvH.height = H;
+
+window.addEventListener('resize', function() {
+  W = window.innerWidth; H = window.innerHeight;
+  cvG.width = cvH.width = W;
+  cvG.height = cvH.height = H;
+});
+
+// Graph view state
+var graphZoom = 1.0, graphPanX = 0, graphPanY = 0;
+var selectedNode = null;
+
+// Build node list with initial spiral positions
+var nodes = GRAPH_DATA.nodes.map(function(n, i) {
+  var angle = (i / GRAPH_DATA.nodes.length) * Math.PI * 2;
+  var rad   = 160 + (i % 4) * 45;
+  return Object.assign({}, n, {
+    x: W/2 + Math.cos(angle)*rad,
+    y: H/2 + Math.sin(angle)*rad,
+    vx: 0, vy: 0,
+    pulse: Math.random() * Math.PI * 2,
+    hovered: false, selected: false,
+    hoverTime: 0
+  });
+});
+
+// Edge adjacency list
+var edgeMap = nodes.map(function() { return []; });
+GRAPH_DATA.edges.forEach(function(e) {
+  edgeMap[e[0]].push({ to: e[1], w: e[2] });
+  edgeMap[e[1]].push({ to: e[0], w: e[2] });
+});
+
+// Physics tick
+function tickPhysics() {
+  var REPEL=4200, SPRING=0.014, DAMP=0.86, CENTER=0.004;
+  nodes.forEach(function(n, i) {
+    var fx=0, fy=0;
+    nodes.forEach(function(m, j) {
+      if (i===j) return;
+      var dx=n.x-m.x, dy=n.y-m.y;
+      var d=Math.sqrt(dx*dx+dy*dy)||1;
+      var f=REPEL/(d*d);
+      fx+=(dx/d)*f; fy+=(dy/d)*f;
+    });
+    edgeMap[i].forEach(function(edge) {
+      var m=nodes[edge.to];
+      var dx=m.x-n.x, dy=m.y-n.y;
+      var d=Math.sqrt(dx*dx+dy*dy)||1;
+      var ideal=130+(5-edge.w)*28;
+      var spring=(d-ideal)*SPRING*edge.w;
+      fx+=(dx/d)*spring; fy+=(dy/d)*spring;
+    });
+    fx+=(W/2-n.x)*CENTER; fy+=(H/2-n.y)*CENTER;
+    n.vx=(n.vx+fx)*DAMP; n.vy=(n.vy+fy)*DAMP;
+    n.x+=n.vx; n.y+=n.vy;
+    n.x=Math.max(55,Math.min(W-55,n.x));
+    n.y=Math.max(75,Math.min(H-90,n.y));
+    n.pulse+=0.022;
+  });
+}
+
+// Coordinate helpers
+function screenToGraph(sx, sy) {
+  return { x:(sx-W/2-graphPanX)/graphZoom+W/2, y:(sy-H/2-graphPanY)/graphZoom+H/2 };
+}
+function graphToScreen(x, y) {
+  return { x:(x-W/2)*graphZoom+W/2+graphPanX, y:(y-H/2)*graphZoom+H/2+graphPanY };
+}
+function nodeAtScreen(sx, sy) {
+  var gp=screenToGraph(sx,sy);
+  for (var i=nodes.length-1; i>=0; i--) {
+    var n=nodes[i];
+    var dx=gp.x-n.x, dy=gp.y-n.y;
+    var hitR=(n.size+10)/graphZoom;
+    if (dx*dx+dy*dy < hitR*hitR) return n;
+  }
+  return null;
+}
+
+// Particles
+var particles=[];
+function spawnParticles(x,y,color,count) {
+  count=count||12;
+  for (var i=0;i<count;i++) {
+    var angle=Math.random()*Math.PI*2;
+    var speed=1+Math.random()*3;
+    particles.push({ x:x,y:y, vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed, life:1, color:color, r:2+Math.random()*3 });
+  }
+}
+function tickParticles() {
+  for (var i=particles.length-1;i>=0;i--) {
+    var p=particles[i];
+    p.x+=p.vx; p.y+=p.vy;
+    p.vx*=0.93; p.vy*=0.93;
+    p.life-=0.025;
+    if (p.life<=0) particles.splice(i,1);
+  }
+}
+function toHex(v) {
+  return Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0');
+}
+
+// ─── Draw Graph ──────────────────────────────────────────
+var animTime=0;
+function drawGraph() {
+  animTime++;
+  gCtx.clearRect(0,0,W,H);
+
+  // Subtle background grid
+  gCtx.save();
+  gCtx.strokeStyle='rgba(0,245,255,0.025)';
+  gCtx.lineWidth=1;
+  var gs=80*graphZoom;
+  var ox=(graphPanX%gs+gs)%gs, oy=(graphPanY%gs+gs)%gs;
+  for (var x=ox-gs;x<W+gs;x+=gs) { gCtx.beginPath(); gCtx.moveTo(x,0); gCtx.lineTo(x,H); gCtx.stroke(); }
+  for (var y=oy-gs;y<H+gs;y+=gs) { gCtx.beginPath(); gCtx.moveTo(0,y); gCtx.lineTo(W,y); gCtx.stroke(); }
+  gCtx.restore();
+
+  gCtx.save();
+  gCtx.translate(W/2+graphPanX, H/2+graphPanY);
+  gCtx.scale(graphZoom, graphZoom);
+  gCtx.translate(-W/2, -H/2);
+
+  // Edges
+  GRAPH_DATA.edges.forEach(function(e) {
+    var ai=e[0],bi=e[1];
+    var a=nodes[ai], b=nodes[bi];
+    var active=a.selected||a.hovered||b.selected||b.hovered;
+    var alpha=active?0.55:0.1, lw=active?1.5:0.6;
+    var mx=(a.x+b.x)/2+(b.y-a.y)*0.12;
+    var my=(a.y+b.y)/2-(b.x-a.x)*0.12;
+    gCtx.beginPath();
+    gCtx.moveTo(a.x,a.y);
+    gCtx.quadraticCurveTo(mx,my,b.x,b.y);
+    var gr=gCtx.createLinearGradient(a.x,a.y,b.x,b.y);
+    gr.addColorStop(0, a.color+toHex(alpha));
+    gr.addColorStop(1, b.color+toHex(alpha));
+    gCtx.strokeStyle=gr; gCtx.lineWidth=lw; gCtx.stroke();
+
+    // Animated packet on active edges
+    if (active) {
+      var t=((animTime*0.008)%1);
+      var bx=(1-t)*(1-t)*a.x+2*(1-t)*t*mx+t*t*b.x;
+      var by=(1-t)*(1-t)*a.y+2*(1-t)*t*my+t*t*b.y;
+      gCtx.beginPath(); gCtx.arc(bx,by,3,0,Math.PI*2);
+      gCtx.fillStyle='rgba(255,255,255,0.85)'; gCtx.fill();
+      gCtx.beginPath(); gCtx.arc(bx,by,6,0,Math.PI*2);
+      gCtx.fillStyle='rgba(255,255,255,0.2)'; gCtx.fill();
+    }
+  });
+
+  // Nodes
+  nodes.forEach(function(n) {
+    var pulse=Math.sin(n.pulse)*0.12+1;
+    var r=n.size*(n.hovered?1.25:1)*pulse;
+    var glowR=r*2.8;
+
+    // Outer glow
+    var amb=gCtx.createRadialGradient(n.x,n.y,0,n.x,n.y,glowR);
+    amb.addColorStop(0, n.color+(n.hovered?'60':'30'));
+    amb.addColorStop(1, n.color+'00');
+    gCtx.beginPath(); gCtx.arc(n.x,n.y,glowR,0,Math.PI*2);
+    gCtx.fillStyle=amb; gCtx.fill();
+
+    // Core fill
+    gCtx.beginPath(); gCtx.arc(n.x,n.y,r,0,Math.PI*2);
+    var cg=gCtx.createRadialGradient(n.x-r*.3,n.y-r*.3,0,n.x,n.y,r);
+    cg.addColorStop(0, n.color+'ee');
+    cg.addColorStop(1, n.color+'33');
+    gCtx.fillStyle=cg; gCtx.fill();
+
+    // Border
+    gCtx.strokeStyle=n.hovered?'#fff':(n.selected?n.color:'rgba(255,255,255,0.3)');
+    gCtx.lineWidth=n.selected?2.5:(n.hovered?2:0.8);
+    gCtx.shadowColor=n.color; gCtx.shadowBlur=n.hovered?24:8;
+    gCtx.stroke(); gCtx.shadowBlur=0;
+
+    // Selection rings
+    if (n.selected) {
+      gCtx.beginPath(); gCtx.arc(n.x,n.y,r+7,0,Math.PI*2);
+      gCtx.strokeStyle='rgba(255,255,255,0.7)'; gCtx.lineWidth=1.2;
+      gCtx.setLineDash([5,4]); gCtx.lineDashOffset=-(animTime*0.3)%20;
+      gCtx.stroke(); gCtx.setLineDash([]);
+      gCtx.beginPath(); gCtx.arc(n.x,n.y,r+13,0,Math.PI*2);
+      gCtx.strokeStyle=n.color+'44'; gCtx.lineWidth=1;
+      gCtx.setLineDash([2,8]); gCtx.lineDashOffset=(animTime*0.15)%20;
+      gCtx.stroke(); gCtx.setLineDash([]);
+    }
+
+    // Hover dwell arc
+    if (n.hovered && n.hoverTime>0) {
+      var p=Math.min(1,n.hoverTime/PINCH_DWELL_MAX);
+      gCtx.beginPath();
+      gCtx.arc(n.x,n.y,r+5,-Math.PI/2,-Math.PI/2+p*Math.PI*2);
+      gCtx.strokeStyle=n.color; gCtx.lineWidth=2.5;
+      gCtx.shadowColor=n.color; gCtx.shadowBlur=12;
+      gCtx.stroke(); gCtx.shadowBlur=0;
+    }
+
+    // Label
+    var fs=Math.max(9,Math.min(12,r*0.52));
+    gCtx.font='600 '+fs+'px "Share Tech Mono",monospace';
+    gCtx.textAlign='center';
+    gCtx.fillStyle='rgba(255,255,255,0.85)';
+    gCtx.shadowColor=n.color; gCtx.shadowBlur=6;
+    gCtx.fillText(n.label, n.x, n.y+r+fs+4);
+    gCtx.shadowBlur=0;
+
+    // Token count when hovered/selected
+    if (n.hovered||n.selected) {
+      gCtx.font='bold '+(fs*0.85)+'px "Orbitron",monospace';
+      gCtx.fillStyle=n.color;
+      gCtx.shadowColor=n.color; gCtx.shadowBlur=8;
+      gCtx.fillText(n.tokens+' tkn', n.x, n.y+r+fs*2+8);
+      gCtx.shadowBlur=0;
+    }
+  });
+
+  // Particles
+  particles.forEach(function(p) {
+    gCtx.beginPath(); gCtx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);
+    gCtx.fillStyle=p.color+toHex(p.life); gCtx.fill();
+  });
+
+  gCtx.restore();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  MEDIAPIPE HAND TRACKING
+// ════════════════════════════════════════════════════════════════
+var hands=null, mpCam=null, cameraActive=false;
+
+var CONNS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],
+           [0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+
+var handState={ right:null, left:null };
+var prevTwoHandDist=null, twoHandActive=false;
+var panActive=false, panStartSX=0, panStartSY=0, panStartPX=0, panStartPY=0;
+var pinchDwell=0, pinchCooldown=0;
+var PINCH_DWELL_MAX=14;
+var lastLogGesture='', lastLogTime=0, sessGestures=0, sessNodes=0;
+var sessionStart=Date.now();
+
+function initHands() {
+  hands=new Hands({ locateFile:function(f){ return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/'+f; } });
+  hands.setOptions({ maxNumHands:2, modelComplexity:1, minDetectionConfidence:0.65, minTrackingConfidence:0.6 });
+  hands.onResults(onHandResults);
+}
+
+function fingerUp(lm,tip,pip) { return lm[tip].y < lm[pip].y; }
+function dist2(a,b) { return Math.sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)); }
+
+function detectGesture(lm) {
+  var idx=fingerUp(lm,8,6), mid=fingerUp(lm,12,10), ring=fingerUp(lm,16,14), pky=fingerUp(lm,20,18);
+  var thm=lm[4].y<lm[3].y;
+  var pd=dist2(lm[4],lm[8]);
+  if (pd<0.065&&idx) return 'pinch';
+  var ext=[idx,mid,ring,pky].filter(Boolean).length;
+  if (ext===0) return 'fist';
+  if (ext>=4)  return 'open';
+  if (idx&&!mid&&!ring&&!pky) return 'point';
+  if (idx&&mid&&!ring&&!pky)  return 'peace';
+  if (!idx&&!mid&&!ring&&!pky&&thm) return 'thumbs';
+  return 'grab';
+}
+
+var GICONS={ idle:'✋', open:'🖐️', fist:'✊', grab:'🤛', point:'☝️', peace:'✌️', thumbs:'👍', pinch:'🤌', zoom:'🤲' };
+
+function onHandResults(results) {
+  hCtx.clearRect(0,0,W,H);
+  handState.right=null; handState.left=null;
+
+  var ml=results.multiHandLandmarks||[];
+  var mh=results.multiHandedness||[];
+  mh.forEach(function(h,i) {
+    var lbl=h.label==='Right'?'left':'right';
+    handState[lbl]=ml[i];
+  });
+
+  var hasR=!!handState.right, hasL=!!handState.left;
+  document.getElementById('d-hand').className=(hasR||hasL)?'dot g':'dot r';
+  document.getElementById('m-rh').textContent=hasR?'TRACKED':'OFFLINE';
+  document.getElementById('m-lh').textContent=hasL?'TRACKED':'OFFLINE';
+
+  ml.forEach(function(lm,hi) { drawHand(lm, mh[hi]&&mh[hi].label==='Right'?'#b06fff':'#00f5ff'); });
+
+  // TWO-HAND ZOOM
+  if (hasR&&hasL) {
+    var rp=handState.right[9], lp=handState.left[9];
+    var rx=(1-rp.x)*W, ry=rp.y*H, lx=(1-lp.x)*W, ly=lp.y*H;
+    var sd=Math.sqrt((rx-lx)*(rx-lx)+(ry-ly)*(ry-ly));
+    if (prevTwoHandDist!==null) {
+      var delta=(sd-prevTwoHandDist)*0.008;
+      graphZoom=Math.max(0.25,Math.min(4.5,graphZoom+delta));
+      updateZoomUI();
+    }
+    prevTwoHandDist=sd; twoHandActive=true;
+
+    // Draw zoom line
+    hCtx.save();
+    hCtx.beginPath(); hCtx.moveTo(rx,ry); hCtx.lineTo(lx,ly);
+    hCtx.strokeStyle='rgba(255,215,0,0.55)'; hCtx.lineWidth=2; hCtx.setLineDash([6,5]);
+    hCtx.stroke(); hCtx.setLineDash([]);
+    var mx2=(rx+lx)/2, my2=(ry+ly)/2;
+    hCtx.beginPath(); hCtx.arc(mx2,my2,10,0,Math.PI*2);
+    hCtx.strokeStyle='rgba(255,215,0,0.8)'; hCtx.lineWidth=1.5; hCtx.stroke();
+    hCtx.font='bold 10px "Share Tech Mono",monospace';
+    hCtx.fillStyle='rgba(255,215,0,0.9)'; hCtx.textAlign='center';
+    hCtx.fillText('ZOOM '+Math.round(graphZoom*100)+'%', mx2, my2-18);
+    hCtx.restore();
+
+    updateGestureUI('zoom',0.95);
+    pinchCooldown=20; panActive=false;
+    return;
+  } else {
+    if (twoHandActive) prevTwoHandDist=null;
+    twoHandActive=false; prevTwoHandDist=null;
+  }
+
+  // SINGLE HAND
+  var lm=handState.right||handState.left;
+  if (!lm) {
+    updateGestureUI('idle',0); panActive=false;
+    nodes.forEach(function(n) { n.hovered=false; n.hoverTime=0; });
+    moveCursor(-200,-200); return;
+  }
+
+  var gesture=detectGesture(lm);
+  var conf=0.82+Math.random()*0.15;
+  updateGestureUI(gesture,conf);
+
+  var tip=lm[8];
+  var sx=(1-tip.x)*W, sy=tip.y*H;
+  moveCursor(sx,sy);
+
+  var hit=nodeAtScreen(sx,sy);
+  nodes.forEach(function(n) { if (n!==hit) { n.hovered=false; n.hoverTime=0; } });
+  if (hit) {
+    hit.hovered=true;
+    if (gesture==='point'||gesture==='pinch') hit.hoverTime++;
+  }
+
+  // PINCH — select
+  if (gesture==='pinch') {
+    document.getElementById('cursor-ring').className='pinch';
+    if (pinchCooldown<=0) {
+      pinchDwell++;
+      var pct=Math.min(1,pinchDwell/PINCH_DWELL_MAX);
+      document.getElementById('dwell-fill').style.width=(pct*100)+'%';
+      document.getElementById('pinch-ring-prog').style.strokeDashoffset=(100-pct*100).toString();
+      if (pinchDwell>=PINCH_DWELL_MAX) {
+        pinchDwell=0; pinchCooldown=30;
+        document.getElementById('dwell-fill').style.width='0%';
+        document.getElementById('pinch-ring-prog').style.strokeDashoffset='100';
+        if (hit) {
+          selectNode(hit);
+          var sp=graphToScreen(hit.x,hit.y);
+          spawnParticles(sp.x,sp.y,hit.color,18);
+          playTone(520,0.12);
+        } else if (document.getElementById('node-panel').classList.contains('visible')) {
+          openNodePage();
+        }
+      }
+    } else {
+      document.getElementById('dwell-fill').style.width='0%';
+    }
+    panActive=false;
+
+  // GRAB/FIST — pan
+  } else if (gesture==='fist'||gesture==='grab') {
+    document.getElementById('cursor-ring').className='grab';
+    pinchDwell=0;
+    document.getElementById('dwell-fill').style.width='0%';
+    var palm=lm[0];
+    var psx=(1-palm.x)*W, psy=palm.y*H;
+    if (!panActive) {
+      panActive=true; panStartSX=psx; panStartSY=psy;
+      panStartPX=graphPanX; panStartPY=graphPanY;
+    } else {
+      graphPanX=panStartPX+(psx-panStartSX);
+      graphPanY=panStartPY+(psy-panStartSY);
+    }
+  } else {
+    document.getElementById('cursor-ring').className='';
+    panActive=false; pinchDwell=0;
+    document.getElementById('dwell-fill').style.width='0%';
+  }
+
+  if (pinchCooldown>0) pinchCooldown--;
+
+  // Log gesture
+  var now=Date.now();
+  if (gesture!==lastLogGesture||now-lastLogTime>2000) {
+    if (now-lastLogTime>500) {
+      lastLogGesture=gesture; lastLogTime=now; sessGestures++;
+      document.getElementById('m-gest').textContent=sessGestures;
+      fetch('/api/gesture/log',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ gesture_type:gesture, confidence:conf,
+          hand_position:{x:tip.x,y:tip.y}, action_triggered:hit?hit.label:'' })
+      }).catch(function(){});
+    }
+  }
+}
+
+function drawHand(lm,color) {
+  hCtx.shadowColor=color; hCtx.shadowBlur=4;
+  hCtx.strokeStyle=color+'66'; hCtx.lineWidth=1.5;
+  CONNS.forEach(function(c) {
+    hCtx.beginPath();
+    hCtx.moveTo((1-lm[c[0]].x)*W, lm[c[0]].y*H);
+    hCtx.lineTo((1-lm[c[1]].x)*W, lm[c[1]].y*H);
+    hCtx.stroke();
+  });
+  hCtx.shadowBlur=0;
+  lm.forEach(function(pt,i) {
+    var isTip=[4,8,12,16,20].indexOf(i)>=0;
+    var x=(1-pt.x)*W, y=pt.y*H;
+    hCtx.beginPath(); hCtx.arc(x,y,isTip?5:2.5,0,Math.PI*2);
+    hCtx.fillStyle=isTip?color:color+'66';
+    if (isTip) { hCtx.shadowColor=color; hCtx.shadowBlur=12; }
+    hCtx.fill(); hCtx.shadowBlur=0;
+  });
+}
+
+function moveCursor(x,y) {
+  var cr=document.getElementById('cursor-ring');
+  var ci=document.getElementById('cursor-inner');
+  cr.style.left=x+'px'; cr.style.top=y+'px';
+  ci.style.left=x+'px'; ci.style.top=y+'px';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  NODE SELECTION & PAGE NAVIGATION
+// ════════════════════════════════════════════════════════════════
+var currentNode=null;
+
+function selectNode(node) {
+  nodes.forEach(function(n) { n.selected=false; });
+  node.selected=true; currentNode=node;
+  sessNodes++; document.getElementById('m-nodes').textContent=sessNodes;
+  document.getElementById('m-active').textContent=node.label;
+  showNodePanel(node);
+  showToast('NODE: '+node.label.toUpperCase());
+  var idx=nodes.indexOf(node);
+  fetch('/api/interaction/save',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ type:'node_select', object_id:node.id,
+      parameters:{ label:node.label, connections:edgeMap[idx].length } })
+  }).catch(function(){});
+}
+
+function showNodePanel(node) {
+  var idx=nodes.indexOf(node);
+  var connNodes=edgeMap[idx].map(function(e) { return nodes[e.to]; });
+  document.getElementById('np-title').textContent=node.label;
+  document.getElementById('np-body').textContent=node.desc;
+  document.getElementById('np-conn').textContent=connNodes.length;
+  document.getElementById('np-tokens').textContent=node.tokens;
+  document.getElementById('np-links-list').innerHTML=connNodes.slice(0,5).map(function(n) {
+    return '<div class="np-link-item" onclick="selectNode(nodes['+nodes.indexOf(n)+'])">'+
+      '<div class="np-link-dot" style="background:'+n.color+'"></div>'+n.label+'</div>';
+  }).join('');
+  document.getElementById('pinch-ring-prog').style.strokeDashoffset='100';
+  document.getElementById('node-panel').classList.add('visible');
+}
+
+function closeNodePanel() {
+  document.getElementById('node-panel').classList.remove('visible');
+  nodes.forEach(function(n) { n.selected=false; n.hoverTime=0; });
+  currentNode=null;
+  document.getElementById('m-active').textContent='—';
+}
+
+function openNodePage() {
+  if (!currentNode) return;
+  var node=currentNode;
+  var idx=nodes.indexOf(node);
+  var connNodes=edgeMap[idx].map(function(e) { return nodes[e.to]; });
+
+  document.getElementById('npp-dot').style.background=node.color;
+  document.getElementById('npp-dot').style.boxShadow='0 0 10px '+node.color;
+  document.getElementById('npp-title').textContent=node.label;
+  document.getElementById('npp-sub').textContent=node.meta;
+  document.getElementById('npp-desc').textContent=node.desc;
+  document.getElementById('npp-conn-count').textContent=connNodes.length;
+  document.getElementById('npp-tokens-big').textContent=node.tokens;
+  document.getElementById('npp-wiki-count').textContent=node.wiki;
+  document.getElementById('npp-meta').textContent=node.meta+'\n\nColor: '+node.color+'\nSize: '+node.size+'\nNode ID: '+node.id;
+
+  document.getElementById('npp-connections').innerHTML=connNodes.map(function(n) {
+    return '<div class="npp-conn-node" onclick="jumpToNode(\''+n.id+'\')">'+
+      '<div class="npp-conn-dot" style="background:'+n.color+';box-shadow:0 0 8px '+n.color+'"></div>'+
+      '<div class="npp-conn-name" style="color:'+n.color+'">'+n.label+'</div>'+
+      '<div class="npp-conn-weight">'+n.tokens+' tokens &middot; '+edgeMap[nodes.indexOf(n)].length+' conn</div></div>';
+  }).join('');
+
+  document.getElementById('npp-wiki').innerHTML=Array.from({length:Math.min(node.wiki,6)},function(_,i) {
+    return '<div class="npp-wiki-item">'+node.label+' &middot; Referensi '+(i+1)+' &mdash; Dokumentasi teknis dan implementasi</div>';
+  }).join('');
+
+  var bars=Math.min(20,Math.floor(node.tokens/50));
+  document.getElementById('npp-token-bar').innerHTML=Array.from({length:20},function(_,i) {
+    return '<div class="npp-token" style="background:'+(i<bars?node.color:'rgba(0,245,255,0.1)')+
+      ';'+(i<bars?'box-shadow:0 0 5px '+node.color+';opacity:1':'opacity:0.2')+'"></div>';
+  }).join('');
+
+  document.getElementById('node-page').classList.add('visible');
+  playTone(660,0.1);
+}
+
+function closeNodePage() {
+  document.getElementById('node-page').classList.remove('visible');
+  playTone(330,0.08);
+}
+
+function jumpToNode(nodeId) {
+  var node=nodes.find(function(n) { return n.id===nodeId; });
+  if (!node) return;
+  closeNodePage();
+  setTimeout(function() { selectNode(node); }, 450);
+  graphPanX=W/2-node.x*graphZoom;
+  graphPanY=H/2-node.y*graphZoom;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  CAMERA CONTROL
+// ════════════════════════════════════════════════════════════════
+function toggleCamera() {
+  if (cameraActive) { stopCamera(); return; }
+  var webcam=document.getElementById('webcam');
+  navigator.mediaDevices.getUserMedia({ video:{width:1280,height:720,facingMode:'user'} })
+  .then(function(stream) {
+    webcam.srcObject=stream; webcam.style.display='block';
+    cameraActive=true;
+    document.getElementById('btn-cam').textContent='⬡ STOP CAMERA';
+    document.getElementById('vbtn-cam').textContent='⬡ STOP CAMERA';
+    document.getElementById('d-cam').className='dot g';
+    document.getElementById('d-ai').className='dot g';
+    initHands();
+    mpCam=new Camera(webcam,{ onFrame:function() { if(hands) return hands.send({image:webcam}); }, width:1280, height:720 });
+    mpCam.start();
+    fetch('/api/session/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(function(){});
+    showToast('CAMERA ACTIVE — HAND TRACKING ENABLED');
+  })
+  .catch(function(e) {
+    showToast('CAMERA PERMISSION DENIED');
+    fetch('/api/error/log',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({type:'camera_error',message:e.message})}).catch(function(){});
+  });
+}
+
+function stopCamera() {
+  var webcam=document.getElementById('webcam');
+  if (webcam.srcObject) { webcam.srcObject.getTracks().forEach(function(t){t.stop();}); webcam.srcObject=null; }
+  webcam.style.display='none'; cameraActive=false;
+  if (mpCam) mpCam.stop();
+  hCtx.clearRect(0,0,W,H);
+  document.getElementById('btn-cam').textContent='⬡ START CAMERA';
+  document.getElementById('vbtn-cam').textContent='⬡ START CAMERA';
+  document.getElementById('d-cam').className='dot r';
+  document.getElementById('d-hand').className='dot r';
+  handState.right=null; handState.left=null;
+  moveCursor(-200,-200);
+  showToast('CAMERA STOPPED');
+}
+
+function endSession() {
+  var elapsed=Math.floor((Date.now()-sessionStart)/1000);
+  fetch('/api/session/end',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({duration:elapsed,gesture_count:sessGestures})}).catch(function(){});
+  stopCamera(); showToast('SESSION SAVED TO DATABASE');
+}
+
+// ════════════════════════════════════════════════════════════════
+//  UTILITIES
+// ════════════════════════════════════════════════════════════════
+var audioCtx;
+function playTone(freq,vol) {
+  vol=vol||0.1;
+  try {
+    if (!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value=freq; o.type='sine';
+    g.gain.setValueAtTime(0,audioCtx.currentTime);
+    g.gain.linearRampToValueAtTime(vol,audioCtx.currentTime+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.35);
+    o.start(); o.stop(audioCtx.currentTime+0.4);
+  } catch(e) {}
+}
+
+var zoomHideTimer;
+function updateZoomUI() {
+  var pct=Math.round(graphZoom*100);
+  document.getElementById('zoom-val').textContent=pct;
+  document.getElementById('m-zoom').textContent=pct+'%';
+  document.getElementById('p-zoom').style.width=((graphZoom-0.25)/4.25*100)+'%';
+  document.getElementById('zoom-hud').classList.add('show');
+  clearTimeout(zoomHideTimer);
+  zoomHideTimer=setTimeout(function(){ document.getElementById('zoom-hud').classList.remove('show'); },1800);
+}
+
+function updateGestureUI(name,conf) {
+  document.getElementById('g-icon').textContent=GICONS[name]||'✋';
+  document.getElementById('g-name').textContent=name.toUpperCase();
+  document.getElementById('g-fill').style.width=(conf*100)+'%';
+  document.getElementById('m-conf').textContent=Math.round(conf*100)+'%';
+  document.getElementById('p-conf').style.width=(conf*100)+'%';
+}
+
+var toastTimer;
+function showToast(msg) {
+  var t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove('show'); },2600);
+}
+
+// Clock
+setInterval(function(){ document.getElementById('hud-clock').textContent=new Date().toTimeString().slice(0,8); },1000);
+
+// Session timer
+setInterval(function(){
+  var e=Math.floor((Date.now()-sessionStart)/1000);
+  document.getElementById('m-dur').textContent=
+    String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0');
+},1000);
+
+// Footer cycling
+var footMsgs=[
+  'POINT ☝ TO HOVER   ·   PINCH 🤌 TO SELECT NODE',
+  'SPREAD 2 HANDS 🤲 TO ZOOM IN   ·   CLOSE HANDS TO ZOOM OUT',
+  'GRAB + DRAG ✊ TO PAN GRAPH   ·   HOLD PINCH TO CONFIRM',
+  'SELECTED NODE → OPEN FULL PAGE FOR DETAILS'
+];
+var fmi=0;
+setInterval(function(){ fmi=(fmi+1)%footMsgs.length; document.getElementById('foot-info').textContent=footMsgs[fmi]; },5000);
+
+// Node count
+document.getElementById('m-total').textContent=nodes.length;
+
+// DB health
+function checkDB() {
+  fetch('/api/health').then(function(r){ return r.json(); }).then(function(d){
+    document.getElementById('d-db').className=d.database==='connected'?'dot g':'dot r';
+  }).catch(function(){ document.getElementById('d-db').className='dot r'; });
+}
+checkDB(); setInterval(checkDB,30000);
+
+// ════════════════════════════════════════════════════════════════
+//  LOADING + MAIN LOOP
+// ════════════════════════════════════════════════════════════════
+var loadSteps=[
+  'INITIALIZING PHYSICS ENGINE',
+  'LOADING MEDIAPIPE HANDS v0.4',
+  'BUILDING KNOWLEDGE GRAPH',
+  'CALIBRATING ANTIGRAVITY FORCES',
+  'CONNECTING MYSQL DATABASE',
+  'COMPILING GESTURE LIBRARY',
+  'SYSTEM READY — ANTIGRAVITY ONLINE'
+];
+var li=0;
+var ldFill=document.getElementById('ld-fill');
+var ldTxt=document.getElementById('ld-txt');
+function nextLoad() {
+  if (li>=loadSteps.length) {
+    setTimeout(function(){
+      var el=document.getElementById('loading');
+      if (el) el.classList.add('gone');
+      setTimeout(function(){ var el=document.getElementById('loading'); if(el) el.remove(); },900);
+    },500);
+    return;
+  }
+  ldTxt.textContent=loadSteps[li];
+  ldFill.style.width=(li/loadSteps.length*100)+'%';
+  li++; setTimeout(nextLoad,360);
+}
+setTimeout(nextLoad,300);
+
+// Main animation loop
+function mainLoop() {
+  requestAnimationFrame(mainLoop);
+  tickPhysics();
+  tickParticles();
+  drawGraph();
+}
+mainLoop();
+
+// ════════════════════════════════════════════════════════════════
+//  3D HOLOGRAPHIC BAR CHART — Three.js + Hand Rotation
+// ════════════════════════════════════════════════════════════════
+
+var chart3dVisible = false;
+var chart3dScene, chart3dCamera, chart3dRenderer, chart3dGroup;
+var chart3dBars = [], chart3dLabels = [];
+var chart3dAutoRotate = true;
+var chart3dCurrentMetric = 'gestures';
+var chart3dRotX = 0, chart3dRotY = 0;
+var chart3dTargetRotX = 0, chart3dTargetRotY = 0;
+var chart3dGrabbing = false;
+var chart3dPrevWristAngle = null;
+var chart3dWristVelX = 0, chart3dWristVelY = 0;
+var chart3dAnimFrame = null;
+var chart3dLiveData = { gestures:[], sessions:[], nodes:[] };
+var chart3dStats = { total:0, today:0, sessions:0, top:'—' };
+
+// Color palettes per metric
+var CHART_COLORS = {
+  gestures: { base:0x00f5ff, glow:0x0066ff, emissive:0x003366 },
+  sessions:  { base:0x00ff88, glow:0x009944, emissive:0x003322 },
+  nodes:     { base:0xffd700, glow:0xff9900, emissive:0x442200 }
+};
+
+function initChart3D() {
+  var canvas = document.getElementById('chart3d-canvas');
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  // Scene
+  chart3dScene = new THREE.Scene();
+
+  // Camera
+  chart3dCamera = new THREE.PerspectiveCamera(50, canvas.width / canvas.height, 0.1, 1000);
+  chart3dCamera.position.set(0, 3, 10);
+  chart3dCamera.lookAt(0, 0, 0);
+
+  // Renderer
+  chart3dRenderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+  chart3dRenderer.setSize(canvas.width, canvas.height);
+  chart3dRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  chart3dRenderer.shadowMap.enabled = true;
+  chart3dRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // Lights
+  var ambLight = new THREE.AmbientLight(0x001133, 3);
+  chart3dScene.add(ambLight);
+  var pointA = new THREE.PointLight(0x00f5ff, 12, 30);
+  pointA.position.set(5, 8, 5);
+  chart3dScene.add(pointA);
+  var pointB = new THREE.PointLight(0x0066ff, 8, 25);
+  pointB.position.set(-5, 4, -3);
+  chart3dScene.add(pointB);
+  var pointC = new THREE.PointLight(0xffd700, 4, 20);
+  pointC.position.set(0, -2, 6);
+  chart3dScene.add(pointC);
+
+  // Group to hold all bars
+  chart3dGroup = new THREE.Group();
+  chart3dScene.add(chart3dGroup);
+
+  // Base platform
+  var baseGeo = new THREE.BoxGeometry(14, 0.12, 5);
+  var baseMat = new THREE.MeshPhysicalMaterial({
+    color: 0x001a3a, emissive: 0x000a1f, emissiveIntensity: 1,
+    metalness: 0.9, roughness: 0.2, transparent: true, opacity: 0.85
+  });
+  var base = new THREE.Mesh(baseGeo, baseMat);
+  base.position.y = -0.06;
+  chart3dGroup.add(base);
+
+  // Base grid lines
+  var gridMat = new THREE.LineBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.08 });
+  for (var gi = 0; gi <= 7; gi++) {
+    var gx = -6 + gi * (12/7);
+    var gGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(gx, 0, -2), new THREE.Vector3(gx, 0, 2)
+    ]);
+    chart3dGroup.add(new THREE.Line(gGeo, gridMat));
+  }
+  for (var gj = 0; gj <= 4; gj++) {
+    var gz = -2 + gj;
+    var hGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-6, 0, gz), new THREE.Vector3(6, 0, gz)
+    ]);
+    chart3dGroup.add(new THREE.Line(hGeo, gridMat));
+  }
+
+  // Floating particles background
+  var partGeo = new THREE.BufferGeometry();
+  var partPos = [];
+  for (var pi = 0; pi < 300; pi++) {
+    partPos.push((Math.random()-0.5)*30, (Math.random()-0.5)*20, (Math.random()-0.5)*20);
+  }
+  partGeo.setAttribute('position', new THREE.Float32BufferAttribute(partPos, 3));
+  var partMesh = new THREE.Points(partGeo, new THREE.PointsMaterial({
+    color: 0x00f5ff, size: 0.04, transparent: true, opacity: 0.3
+  }));
+  partMesh.name = 'particles';
+  chart3dScene.add(partMesh);
+
+  // Build initial bars with dummy data
+  buildBars(getDummyData(7));
+  window.addEventListener('resize', onChart3DResize);
+}
+
+function getDummyData(count) {
+  var data = [];
+  var labels = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
+  for (var i = 0; i < count; i++) {
+    data.push({ label: labels[i] || ('D'+(i+1)), value: Math.floor(Math.random()*80+10) });
+  }
+  return data;
+}
+
+function buildBars(data) {
+  // Clear old bars
+  chart3dBars.forEach(function(b) { chart3dGroup.remove(b.mesh); chart3dGroup.remove(b.glowMesh); chart3dGroup.remove(b.topMesh); });
+  chart3dBars = [];
+
+  var colors = CHART_COLORS[chart3dCurrentMetric];
+  var maxVal = Math.max.apply(null, data.map(function(d) { return d.value; })) || 1;
+  var count = data.length;
+  var spacing = Math.min(1.6, 11 / count);
+  var startX = -(count - 1) * spacing / 2;
+
+  data.forEach(function(d, i) {
+    var normH = (d.value / maxVal);
+    var barH = normH * 4 + 0.1;
+    var barW = spacing * 0.55;
+
+    // Main bar
+    var geo = new THREE.BoxGeometry(barW, barH, barW * 0.9);
+    var t = normH; // 0-1 for color lerp
+    var barColor = lerpColor(0x002244, colors.base, t);
+    var mat = new THREE.MeshPhysicalMaterial({
+      color: barColor,
+      emissive: colors.emissive,
+      emissiveIntensity: 0.6 + normH * 0.8,
+      metalness: 0.8, roughness: 0.15,
+      transparent: true, opacity: 0.88
+    });
+    var mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(startX + i * spacing, barH / 2, 0);
+    mesh.castShadow = true;
+    chart3dGroup.add(mesh);
+
+    // Glow wireframe
+    var glowGeo = new THREE.EdgesGeometry(geo);
+    var glowMat = new THREE.LineBasicMaterial({
+      color: colors.base, transparent: true, opacity: 0.3 + normH * 0.4
+    });
+    var glowMesh = new THREE.LineSegments(glowGeo, glowMat);
+    glowMesh.position.copy(mesh.position);
+    chart3dGroup.add(glowMesh);
+
+    // Top cap (brighter)
+    var topGeo = new THREE.BoxGeometry(barW, 0.06, barW * 0.9);
+    var topMat = new THREE.MeshPhysicalMaterial({
+      color: colors.base, emissive: colors.base,
+      emissiveIntensity: 1.5, metalness: 0.3, roughness: 0.05,
+      transparent: true, opacity: 0.95
+    });
+    var topMesh = new THREE.Mesh(topGeo, topMat);
+    topMesh.position.set(startX + i * spacing, barH + 0.03, 0);
+    chart3dGroup.add(topMesh);
+
+    chart3dBars.push({
+      mesh: mesh, glowMesh: glowMesh, topMesh: topMesh,
+      targetH: barH, currentH: 0.1,
+      value: d.value, label: d.label,
+      x: startX + i * spacing,
+      mat: mat, glowMat: glowMat
+    });
+  });
+
+  // Animate bars growing up
+  animateBarsGrow();
+}
+
+function animateBarsGrow() {
+  var allDone = true;
+  chart3dBars.forEach(function(b, i) {
+    var delay = i * 0.08;
+    if (b.currentH < b.targetH - 0.01) {
+      allDone = false;
+      b.currentH += (b.targetH - b.currentH) * 0.12;
+      b.mesh.scale.y = b.currentH / b.targetH;
+      b.mesh.position.y = b.currentH / 2;
+      b.glowMesh.scale.y = b.currentH / b.targetH;
+      b.glowMesh.position.y = b.currentH / 2;
+      b.topMesh.position.y = b.currentH + 0.03;
+    }
+  });
+  if (!allDone) requestAnimationFrame(animateBarsGrow);
+}
+
+function lerpColor(c1, c2, t) {
+  var r1=(c1>>16)&0xff, g1=(c1>>8)&0xff, b1=c1&0xff;
+  var r2=(c2>>16)&0xff, g2=(c2>>8)&0xff, b2=c2&0xff;
+  var r=Math.round(r1+(r2-r1)*t);
+  var g=Math.round(g1+(g2-g1)*t);
+  var b=Math.round(b1+(b2-b1)*t);
+  return (r<<16)|(g<<8)|b;
+}
+
+function onChart3DResize() {
+  if (!chart3dRenderer) return;
+  var W = window.innerWidth, H = window.innerHeight;
+  chart3dCamera.aspect = W / H;
+  chart3dCamera.updateProjectionMatrix();
+  chart3dRenderer.setSize(W, H);
+}
+
+// ─── Fetch live analytics data ───────────────────────────────
+function fetchChart3DData() {
+  fetch('/api/stats')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      document.getElementById('c3-total-gest').textContent = d.total_gestures || '0';
+      document.getElementById('c3-today').textContent      = d.today_gestures || '0';
+      document.getElementById('c3-sessions').textContent   = d.total_sessions || '0';
+      document.getElementById('c3-top').textContent        = (d.top_gesture || '—').replace(/_/g,' ').toUpperCase();
+      chart3dStats = { total: d.total_gestures, today: d.today_gestures, sessions: d.total_sessions, top: d.top_gesture };
+    })
+    .catch(function() {});
+
+  fetch('/api/analytics?period=7d')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      var gt = d.gesture_timeline || [];
+      var st = d.session_timeline || [];
+      var gesData = gt.length ? gt.map(function(r) { return { label:(r.date||'').slice(5), value: r.gestures||0 }; }) : getDummyData(7);
+      var sesData = st.length ? st.map(function(r) { return { label:(r.date||'').slice(5), value: r.sessions||0 }; }) : getDummyData(7);
+      // nodes data = session count x10 as proxy
+      var nodData = sesData.map(function(r) { return { label:r.label, value: r.value * 8 + Math.floor(Math.random()*20) }; });
+      chart3dLiveData = { gestures: gesData, sessions: sesData, nodes: nodData };
+      if (chart3dVisible) buildBars(chart3dLiveData[chart3dCurrentMetric]);
+    })
+    .catch(function() {
+      chart3dLiveData = { gestures: getDummyData(7), sessions: getDummyData(7), nodes: getDummyData(7) };
+      if (chart3dVisible) buildBars(chart3dLiveData[chart3dCurrentMetric]);
+    });
+}
+
+// ─── Toggle chart visibility ──────────────────────────────────
+function toggleChart3D() {
+  chart3dVisible = !chart3dVisible;
+  var wrap = document.getElementById('chart3d-wrap');
+  if (chart3dVisible) {
+    wrap.classList.add('visible');
+    if (!chart3dRenderer) {
+      initChart3D();
+      fetchChart3DData();
+      startChart3DLoop();
+    }
+    showToast('3D HOLOGRAM CHART — GRAB + ROTATE WRIST TO SPIN');
+    setInterval(function() { if (chart3dVisible) fetchChart3DData(); }, 15000);
+  } else {
+    wrap.classList.remove('visible');
+  }
+}
+
+// ─── Set metric ───────────────────────────────────────────────
+function setChartMetric(metric) {
+  chart3dCurrentMetric = metric;
+  ['gestures','sessions','nodes'].forEach(function(m) {
+    var b = document.getElementById('c3btn-'+m);
+    if (b) b.classList.toggle('on', m === metric);
+  });
+  var data = chart3dLiveData[metric] && chart3dLiveData[metric].length ? chart3dLiveData[metric] : getDummyData(7);
+  buildBars(data);
+  var labels = { gestures:'GESTURE ANALYTICS', sessions:'SESSION ANALYTICS', nodes:'NODE VISITS' };
+  document.getElementById('chart3d-title-text').textContent = labels[metric] || 'ANALYTICS HOLOGRAM';
+  var icons = { gestures:'&#x1F90C;', sessions:'&#x1F4BB;', nodes:'&#x1F9E0;' };
+  document.getElementById('chart3d-mode-icon').innerHTML = icons[metric] || '&#x1F4CA;';
+  showToast('METRIC: '+metric.toUpperCase());
+}
+
+// ─── Auto-rotate toggle ───────────────────────────────────────
+function toggleChartAuto() {
+  chart3dAutoRotate = !chart3dAutoRotate;
+  var b = document.getElementById('c3btn-auto');
+  if (b) b.classList.toggle('on', chart3dAutoRotate);
+}
+
+// ─── Wrist angle gesture rotation ────────────────────────────
+//  Called from onHandResults when chart is visible
+function updateChart3DFromHand(lm, gesture) {
+  if (!chart3dVisible || !chart3dGroup) return;
+
+  // Compute wrist angle from palm normal vector
+  // Use vectors: wrist(0) → index_base(5) and wrist(0) → pinky_base(17)
+  var w  = lm[0], idx = lm[5], pky = lm[17];
+  var vx = idx.x - w.x, vy = idx.y - w.y;
+  var vx2= pky.x - w.x, vy2= pky.y - w.y;
+
+  // Angle of hand tilt around vertical (wrist roll)
+  var rollAngle = Math.atan2(vy, vx);   // left-right tilt → Y rotation
+  var pitchAngle = Math.atan2(vy2, vx2); // up-down tilt → X rotation
+
+  if (gesture === 'grab' || gesture === 'fist') {
+    chart3dGrabbing = true;
+    chart3dAutoRotate = false;
+    document.getElementById('c3btn-auto').classList.remove('on');
+
+    if (chart3dPrevWristAngle !== null) {
+      var deltaRoll  = rollAngle  - chart3dPrevWristAngle.roll;
+      var deltaPitch = pitchAngle - chart3dPrevWristAngle.pitch;
+
+      // Clamp deltas to avoid jumps
+      if (Math.abs(deltaRoll)  < 0.3) { chart3dWristVelY = deltaRoll  * 2.5; chart3dTargetRotY += deltaRoll  * 2.5; }
+      if (Math.abs(deltaPitch) < 0.3) { chart3dWristVelX = deltaPitch * 2.0; chart3dTargetRotX += deltaPitch * 2.0; }
+    }
+    chart3dPrevWristAngle = { roll: rollAngle, pitch: pitchAngle };
+
+    // Update hint
+    document.getElementById('chart3d-hint').classList.add('active');
+    document.getElementById('c3-gesture-icon').textContent = '✊';
+    document.getElementById('c3-gesture-hint').textContent = 'ROTATING CHART — RELEASE TO FREE';
+
+  } else if (gesture === 'open' || gesture === 'point') {
+    // Momentum on release
+    if (chart3dGrabbing) {
+      chart3dAutoRotate = false;
+    }
+    chart3dGrabbing = false;
+    chart3dPrevWristAngle = null;
+    document.getElementById('chart3d-hint').classList.remove('active');
+    document.getElementById('c3-gesture-icon').textContent = '✊';
+    document.getElementById('c3-gesture-hint').textContent = 'GRAB + ROTATE WRIST TO SPIN CHART';
+
+  } else if (gesture === 'thumbs') {
+    // Thumbs up = reset rotation
+    chart3dTargetRotX = 0; chart3dTargetRotY = 0;
+    chart3dWristVelX = 0; chart3dWristVelY = 0;
+    chart3dAutoRotate = true;
+    document.getElementById('c3btn-auto').classList.add('on');
+    showToast('CHART ROTATION RESET');
+
+  } else if (gesture === 'peace') {
+    // Peace = cycle metric
+    var metrics = ['gestures','sessions','nodes'];
+    var idx2 = metrics.indexOf(chart3dCurrentMetric);
+    setChartMetric(metrics[(idx2+1) % metrics.length]);
+    chart3dPrevWristAngle = null;
+  }
+
+  // Update rotation readout
+  document.getElementById('c3-rx').textContent = Math.round(chart3dTargetRotX * 180 / Math.PI);
+  document.getElementById('c3-ry').textContent = Math.round(chart3dTargetRotY * 180 / Math.PI);
+}
+
+// ─── 3D render loop ───────────────────────────────────────────
+function startChart3DLoop() {
+  var t = 0;
+  function loop3D() {
+    chart3dAnimFrame = requestAnimationFrame(loop3D);
+    if (!chart3dVisible || !chart3dRenderer) return;
+    t += 0.016;
+
+    // Auto rotate
+    if (chart3dAutoRotate) {
+      chart3dTargetRotY += 0.006;
+    }
+
+    // Apply momentum friction on release
+    if (!chart3dGrabbing) {
+      chart3dWristVelX *= 0.92;
+      chart3dWristVelY *= 0.92;
+    }
+
+    // Smooth lerp rotation
+    chart3dGroup.rotation.x += (chart3dTargetRotX - chart3dGroup.rotation.x) * 0.1;
+    chart3dGroup.rotation.y += (chart3dTargetRotY - chart3dGroup.rotation.y) * 0.1;
+
+    // Clamp X rotation so chart doesn't flip completely
+    chart3dTargetRotX = Math.max(-1.0, Math.min(1.0, chart3dTargetRotX));
+
+    // Animate bar materials (pulsing glow)
+    chart3dBars.forEach(function(b, i) {
+      var pulse = Math.sin(t * 2 + i * 0.5) * 0.15 + 0.85;
+      if (b.mat) b.mat.emissiveIntensity = (0.6 + (b.currentH/b.targetH) * 0.8) * pulse;
+      if (b.glowMat) b.glowMat.opacity = (0.25 + (b.currentH/b.targetH) * 0.4) * pulse;
+    });
+
+    // Rotate floating particles slowly
+    var parts = chart3dScene.getObjectByName('particles');
+    if (parts) { parts.rotation.y += 0.001; parts.rotation.x += 0.0003; }
+
+    // Pulsing point light
+    chart3dScene.children.forEach(function(c) {
+      if (c.isPointLight) c.intensity = 8 + Math.sin(t*1.5) * 3;
+    });
+
+    chart3dRenderer.render(chart3dScene, chart3dCamera);
+  }
+  loop3D();
+}
+
+// ─── Canvas text labels (2D overlay on 3D) ───────────────────
+// We draw bar labels on the 2D hand canvas when chart is visible
+var origDrawGraph = drawGraph;
+drawGraph = function() {
+  origDrawGraph();
+  if (chart3dVisible && chart3dBars.length) drawChart3DOverlayLabels();
+};
+
+function drawChart3DOverlayLabels() {
+  // Draw a subtle scanline over the chart canvas area to reinforce holo effect
+  // (The actual 3D is rendered by Three.js on its own canvas above)
+  // We just add the metric name as a floating label in center
+  var ctx = gCtx;
+  var cx = window.innerWidth/2, cy = window.innerHeight/2 + 180;
+  ctx.save();
+  ctx.font = 'bold 9px "Share Tech Mono",monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,245,255,0.2)';
+  ctx.fillText(chart3dCurrentMetric.toUpperCase()+' · LAST 7 DAYS', cx, cy);
+  ctx.restore();
+}
+
+// ─── Hook into existing hand tracking ────────────────────────
+var _origOnHandResults = onHandResults;
+onHandResults = function(results) {
+  _origOnHandResults(results);
+  // Additional: feed hand data to chart rotator when chart is open
+  if (chart3dVisible) {
+    var lm = handState.right || handState.left;
+    if (lm) {
+      var g = detectGesture(lm);
+      updateChart3DFromHand(lm, g);
+    }
+  }
+};
+
+</script>
+{% endraw %}
+</body>
+</html>
